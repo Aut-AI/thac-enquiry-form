@@ -405,6 +405,7 @@
     let source = 'introducer';           // 'introducer' | 'direct'
     let firm = null;                     // chosen introducer contact
     let people = [];                     // people under the firm
+    let endClient = null;                // existing customer picked as the end client (introducer jobs)
     let directClient = contacts.find(c => c.id === opts.clientId) || null;   // existing customer for a direct job
     if (opts.clientId && directClient) {
       if (directClient.client_type === 'agent') { firm = directClient; directClient = null; }
@@ -442,6 +443,9 @@
         <div class="form-group"><label>Site address</label>
           <input class="form-control" id="nj_street" autocomplete="off" placeholder="House number and street"></div>
         ${pinBlock('nj_')}
+        <div class="form-group full" id="nj_endPickWrap"><label>End client: already on the system?</label>
+          <div id="nj_endPick"></div>
+          <div class="ent-hint">Pick them to fill in the details below. Someone new is saved as a customer when you create the job.</div></div>
         <div class="form-group"><label>End client name</label>
           <input class="form-control" id="nj_endname" autocomplete="off" placeholder="Homeowner, policyholder..."></div>
         <div class="form-group"><label>End client phone(s)</label>
@@ -623,12 +627,35 @@
         name => { $('nj_dcQ_r').hidden = true; $('nj_endname').value = name; $('nj_endname').focus(); }, 'New client');
     }
 
+    // End client picker for introducer jobs (Trevor, 27 Nov: Heritage's clients
+    // are often already customers). Direct jobs use the picker in section 1.
+    function renderEndPick() {
+      const box = $('nj_endPick');
+      if (endClient) {
+        box.innerHTML = `<div class="ent-chosen"><span><b>${escapeHtml(introducerLabel(endClient))}</b>
+          <span class="muted">${escapeHtml([endClient.email, endClient.phone].filter(Boolean).join(' · '))}</span></span>
+          <button type="button" id="nj_ecChange">Change</button></div>`;
+        $('nj_ecChange').onclick = () => { endClient = null; renderEndPick(); };
+        return;
+      }
+      box.innerHTML = pickerHtml('nj_ecQ', 'Search existing customers, or type below for someone new');
+      wirePicker('nj_ecQ', contacts.filter(c => !firm || c.id !== firm.id), c => {
+        endClient = c;
+        $('nj_endname').value = c.full_name || c.company_name || '';
+        $('nj_endphone').value = c.phone || '';
+        $('nj_endemail').value = [c.email, c.other_emails].filter(Boolean).join(', ');
+        renderEndPick();
+      }, name => { $('nj_ecQ_r').hidden = true; $('nj_endname').value = name; $('nj_endname').focus(); }, 'New client');
+    }
+
     function setSource(s) {
       source = s;
       $('nj_srcIntro').classList.toggle('on', s === 'introducer');
       $('nj_srcDirect').classList.toggle('on', s === 'direct');
       $('nj_introBox').hidden = s !== 'introducer';
       $('nj_directBox').hidden = s !== 'direct';
+      $('nj_endPickWrap').hidden = s !== 'introducer';
+      if (s === 'introducer') renderEndPick();
       if (s === 'direct') { setBill('end_client'); renderDirectPick(); $('nj_feehint').textContent = ''; }
       else renderIntro();
     }
@@ -684,6 +711,17 @@
           const r = await createClientRecord({ type: 'individual', full_name: val('nj_endname'), email: val('nj_endemail'), phone: val('nj_endphone') });
           customerId = r.id;
           if (r.existing) reusedNote = ` (matched the existing customer ${clientName(r.client)})`;
+        }
+
+        // Introducer job with a new end client: save them as a customer so
+        // they can be picked next time. Matched by email, or by exact name if
+        // there's no email, to avoid duplicates. Never blocks the job.
+        if (source === 'introducer' && !endClient && (val('nj_endname') || val('nj_endemail'))) {
+          try {
+            const nm = val('nj_endname').toLowerCase();
+            const sameName = !val('nj_endemail') && nm && contacts.find(c => (c.full_name || '').toLowerCase() === nm);
+            if (!sameName) await createClientRecord({ type: 'individual', full_name: val('nj_endname'), email: val('nj_endemail'), phone: val('nj_endphone') });
+          } catch (e) { console.warn('End client not saved as a customer:', e); }
         }
 
         const geoPin = pin.get();
