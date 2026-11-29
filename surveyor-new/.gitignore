@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# store upload keys (never commit; repo is public)
+/keys/

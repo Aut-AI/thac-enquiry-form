@@ -2,6 +2,7 @@
   "expo": {
     "name": "Heaps Arboriculture Surveyors",
     "slug": "surveyor-new",
+    "owner": "aut-ai",
     "version": "1.0.10",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
