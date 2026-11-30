@@ -526,6 +526,9 @@ function renderSidebar(activePage) {
         <a href="clients.html" class="nav-item ${activePage === 'clients' ? 'active' : ''}" data-page="clients">
           <span class="nav-icon">${icon('users', 16)}</span> Clients
         </a>
+        <a href="work-log.html" class="nav-item ${activePage === 'worklog' ? 'active' : ''}" data-page="worklog">
+          <span class="nav-icon">${icon('search', 16)}</span> Work Log
+        </a>
         <div class="nav-section">System</div>
         <a href="surveyors.html" class="nav-item ${activePage === 'surveyors' ? 'active' : ''}" data-page="surveyors">
           <span class="nav-icon">${icon('userCheck', 16)}</span> Surveyors

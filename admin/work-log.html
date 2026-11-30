@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THAC CRM — Work Log</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/thac.css">
+<style>
+/* Trevor's old work log (table work_log), searchable on its own page
+   (Trevor, 29 Nov: "somewhere more central... I'll be using it a lot").
+   Same search as the job page's Work log panel. */
+.wlp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .wlp { grid-template-columns: minmax(0, 1fr); } }
+.wlp-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.wl-head { background: linear-gradient(135deg, #1a3a2a, #2d5a3d); color: #fff; padding: 16px 18px 18px; }
+.wl-top { font-weight: 700; font-size: 15px; }
+.wl-search { position: relative; margin-top: 12px; }
+.wl-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #7c9a87; pointer-events: none; }
+.wl-search input { width: 100%; box-sizing: border-box; padding: 12px 12px 12px 38px; border-radius: 10px; border: 0; font: inherit; font-size: 15px; outline: none; }
+.wl-search input:focus { box-shadow: 0 0 0 2px #8fd0a4; }
+.wl-meta { font-size: 12px; opacity: .8; margin-top: 8px; min-height: 14px; }
+.wl-list { max-height: calc(100vh - 230px); overflow-y: auto; }
+.wl-item { padding: 12px 18px; border-bottom: 1px solid #edf2ee; cursor: pointer; transition: background .12s; }
+.wl-item:hover { background: var(--green-pale); }
+.wl-item.sel { background: #e3f1e8; box-shadow: inset 3px 0 0 var(--green-dark); }
+.wl-item .r1 { display: flex; align-items: baseline; gap: 8px; }
+.wl-item .ref { font-weight: 700; color: var(--green-dark); font-size: 13.5px; }
+.wl-item .amt { margin-left: auto; font-weight: 600; font-size: 13px; color: var(--green-mid); }
+.wl-item .cl { font-size: 13.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-item .st { font-size: 12.5px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-item mark { background: #fff1b8; border-radius: 3px; padding: 0 1px; }
+.wl-empty { padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
+.wl-detail { position: sticky; top: 12px; }
+.wl-detail-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #edf2ee; background: #f7faf8; }
+.wl-detail-bar .t { font-weight: 700; color: var(--green-dark); }
+.wl-fields { max-height: calc(100vh - 140px); overflow-y: auto; }
+.wl-f { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 18px; border-bottom: 1px solid #f0f4f1; align-items: start; }
+.wl-f .k { grid-column: 1 / -1; font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: #8a9a90; font-weight: 600; }
+.wl-f .v { font-size: 14px; white-space: pre-wrap; word-break: break-word; user-select: text; }
+.wl-f .v.nil { color: #b5c0b9; }
+.wl-cp { border: 0; background: transparent; color: #8a9a90; cursor: pointer; padding: 4px; border-radius: 6px; }
+.wl-cp:hover { background: var(--green-pale); color: var(--green-dark); }
+.wl-cp.ok { color: var(--green-light); }
+</style>
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+
+<script src="js/supabase.js"></script>
+<script src="js/thac.js"></script>
+<script>
+requireAuth();
+
+const WL_FIELDS = [
+  ['ref', 'Reference'], ['client', 'Client'], ['introducer', 'From / introducer'], ['site', 'Site'],
+  ['surveyor', 'Surveyor'], ['survey_type', 'Survey type'], ['stage', 'Stage'], ['progress', 'Progress'],
+  ['notes', 'Notes'], ['date_instructed', 'Date instructed'], ['job_date', 'Date'], ['axi_dwg', 'Axi & DWG drafted'],
+  ['report_drafted', 'Report drafted'], ['quote', 'Quote', 'money'], ['cost', 'Cost', 'money'], ['vat', 'VAT', 'money'],
+  ['total', 'Total', 'money'], ['date_invoiced', 'Date invoiced'],
+];
+let wlQuery = '', wlRows = [], wlSel = null, wlTimer = null, wlSeq = 0;
+
+function init() {
+  try { wlQuery = new URLSearchParams(location.search).get('q') || ''; } catch (e) {}
+  document.getElementById('app').innerHTML = `
+    ${renderSidebar('worklog')}
+    <div class="main-content">
+      <div class="topbar"><div class="topbar-title">Work Log</div></div>
+      <div class="page-body">
+        <div class="wlp">
+          <div class="wlp-card">
+            <div class="wl-head">
+              <div class="wl-top">Search your old work log</div>
+              <div class="wl-search">${icon('search', 16)}
+                <input id="wlInput" type="text" autocomplete="off" placeholder="Reference, client, introducer, site, notes..." value="${escapeHtml(wlQuery)}" oninput="wlOnInput(this.value)"></div>
+              <div class="wl-meta" id="wlMeta"></div>
+            </div>
+            <div class="wl-list" id="wlList"></div>
+          </div>
+          <div class="wlp-card wl-detail" id="wlDetail"><div class="wl-empty">Pick a record on the left to see all its details.<br>Click ${icon('copy', 13)} next to a field to copy it.</div></div>
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('wlInput').focus();
+  wlSearch();
+}
+
+function wlOnInput(v) {
+  wlQuery = v;
+  clearTimeout(wlTimer);
+  wlTimer = setTimeout(wlSearch, 250);
+}
+
+async function wlSearch() {
+  const my = ++wlSeq;
+  const terms = wlQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  const params = { select: '*', order: 'id.desc', limit: '100' };
+  if (terms.length) params.and = '(' + terms.map(t => `search_text.ilike.*${t.replace(/[*,()%\\]/g, '')}*`).join(',') + ')';
+  document.getElementById('wlMeta').textContent = 'Searching...';
+  try {
+    const rows = await dbGet('work_log', params);
+    if (my !== wlSeq) return;
+    wlRows = rows || [];
+    wlRenderList();
+  } catch (e) {
+    if (my !== wlSeq) return;
+    document.getElementById('wlMeta').textContent = '';
+    document.getElementById('wlList').innerHTML = `<div class="wl-empty">Could not search the work log.<br><span style="font-size:11px;">${escapeHtml(e.message)}</span></div>`;
+  }
+}
+
+function wlMark(text) {
+  let out = escapeHtml(text || '');
+  wlQuery.split(/\s+/).filter(t => t.length > 1).forEach(t => {
+    const safe = escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp('(' + safe + ')', 'ig'), '<mark>$1</mark>');
+  });
+  return out;
+}
+
+function money(v) { return '£' + Number(v).toLocaleString('en-GB', { maximumFractionDigits: 2 }); }
+
+function wlRenderList() {
+  const n = wlRows.length;
+  document.getElementById('wlMeta').textContent = n ? (n === 100 ? 'Showing the latest 100 matches. Type more to narrow.' : `${n} match${n !== 1 ? 'es' : ''}`) : '';
+  const list = document.getElementById('wlList');
+  if (!n) { list.innerHTML = `<div class="wl-empty">${wlQuery ? 'No records match that search.' : 'No work log has been imported yet.'}</div>`; return; }
+  list.innerHTML = wlRows.map((r, i) => `
+    <div class="wl-item ${wlSel === r ? 'sel' : ''}" onclick="wlPick(${i})">
+      <div class="r1"><span class="ref">${wlMark(r.ref) || '-'}</span>
+        <span style="font-size:12px;color:#8a9a90;">${escapeHtml(r.survey_type || '')}</span>
+        <span class="amt">${r.total != null ? money(r.total) : (r.quote != null ? money(r.quote) : '')}</span></div>
+      <div class="cl">${wlMark(r.client)}${r.introducer ? ` <span style="color:#8a9a90;">· via ${wlMark(r.introducer)}</span>` : ''}</div>
+      <div class="st">${wlMark(r.site)}</div>
+    </div>`).join('');
+}
+
+function wlFmt(r, [key, , kind]) {
+  const v = r[key];
+  if (v === null || v === undefined || v === '') return '';
+  if (kind === 'money') return money(v);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v);
+  return String(v);
+}
+
+function wlPick(i) {
+  wlSel = wlRows[i];
+  wlRenderList();
+  const r = wlSel;
+  document.getElementById('wlDetail').innerHTML = `
+    <div class="wl-detail-bar"><span class="t">${escapeHtml(r.ref || 'Record')}</span><span style="flex:1"></span>
+      <button class="btn btn-secondary btn-sm" onclick="wlCopyAll()">${icon('copy', 13)}Copy all</button></div>
+    <div class="wl-fields">` + WL_FIELDS.map((f, i) => {
+      const val = wlFmt(r, f);
+      return `<div class="wl-f"><div class="k">${f[1]}</div>
+        <div class="v ${val ? '' : 'nil'}">${val ? escapeHtml(val) : '-'}</div>
+        ${val ? `<button class="wl-cp" title="Copy" onclick="wlCopy(${i}, this)">${icon('copy', 14)}</button>` : ''}</div>`;
+    }).join('') + '</div>';
+  if (window.innerWidth <= 900) document.getElementById('wlDetail').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function wlClip(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy'); t.remove(); return ok;
+  }
+}
+async function wlCopy(i, btn) {
+  const val = wlFmt(wlSel, WL_FIELDS[i]);
+  if (await wlClip(val)) { btn.classList.add('ok'); showToast('Copied: ' + (val.length > 40 ? val.slice(0, 40) + '...' : val)); setTimeout(() => btn.classList.remove('ok'), 1200); }
+}
+async function wlCopyAll() {
+  const text = WL_FIELDS.map(f => [f[1], wlFmt(wlSel, f)]).filter(x => x[1]).map(x => x[0] + ': ' + x[1]).join('\n');
+  if (await wlClip(text)) showToast('Copied the whole record');
+}
+
+init();
+</script>
+</body>
+</html>

@@ -59,6 +59,13 @@
 .jd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
 .jd-main, .jd-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 @media (max-width: 1100px) { .jd-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Narrower screens: the right-hand column drops below the page, so the work
+   log would open out of sight (Trevor, 29 Nov: "nothing happens"). Slide it
+   in over the page from the right instead. */
+@media (max-width: 1100px) {
+  .jd-grid.wl-open .jd-side { display: flex; }
+  .wl { position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(380px, calc(100vw - 24px)); max-height: none; z-index: 900; }
+}
 
 /* ---- Work log search panel (replaces the right-hand column while open) ---- */
 .wl { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: none; flex-direction: column; background: #fff;
@@ -808,6 +815,7 @@ function renderJob() {
         ${dispatchBadge(job.dispatch_state, job, true)}
         <button class="btn btn-secondary btn-sm" onclick="openEditDetails()" title="Edit names, contacts, site address and survey type">${icon('pencil', 14)}Edit details</button>
         <button class="btn btn-secondary btn-sm" onclick="wlToggle()" title="Search Trevor's old work log">${icon('search', 14)}Work log</button>
+        <button class="btn btn-secondary btn-sm" onclick="deleteJob()" title="Delete this job completely (for test jobs or mistakes)" style="color:#b42318;">${icon('trash', 14)}Delete</button>
       </div>
     </div>
 
@@ -2264,14 +2272,32 @@ async function fillFromBand() {
   }
 }
 
+// Delete the whole job (and its website enquiry, if no other job uses it).
+// Customers are kept. Admin only, enforced by the delete_job function.
+async function deleteJob() {
+  const ref = job.reference || 'this job';
+  const typed = prompt(`Delete ${ref} completely? Its history and website enquiry go too. Customers are kept.\n\nThis cannot be undone. Type DELETE to confirm.`);
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== 'DELETE') { showToast('Not deleted: you need to type DELETE', 'error'); return; }
+  try {
+    await supabaseRequest('rpc/delete_job', { method: 'POST', body: JSON.stringify({ p_job_id: jobId }) });
+    showToast(`${ref} deleted`);
+    setTimeout(() => { window.location.href = 'jobs.html'; }, 700);
+  } catch (e) { showToast('Error: ' + e.message, 'error'); }
+}
+
 async function saveFinancials() {
   const agreed_amount       = parseFloat(document.getElementById('finAgreed').value)    || null;
   const urgency_surcharge   = parseFloat(document.getElementById('finSurcharge').value) || null;
   const surveyor_pay_amount = parseFloat(document.getElementById('finSurveyor').value)  || null;
 
+  // A pay figure typed by hand is kept when a surveyor claims the job
+  // (surveyor_pay_override); otherwise claiming works it out from their rate.
+  const patch = { agreed_amount, urgency_surcharge, surveyor_pay_amount };
+  if (surveyor_pay_amount !== (job.surveyor_pay_amount ?? null)) patch.surveyor_pay_override = surveyor_pay_amount;
   try {
-    await dbUpdate('jobs', `id=eq.${jobId}`, { agreed_amount, urgency_surcharge, surveyor_pay_amount });
-    Object.assign(job, { agreed_amount, urgency_surcharge, surveyor_pay_amount });
+    await dbUpdate('jobs', `id=eq.${jobId}`, patch);
+    Object.assign(job, patch);
     showToast('Financials updated');
     renderJob();
   } catch (e) {

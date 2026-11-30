@@ -415,7 +415,7 @@
     let pin = null;
 
     const typeOpts = JOB_TYPES.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('');
-    const tierOpts = tiers.map(t => `<option value="${t.tier}" ${t.tier === '10days' ? 'selected' : ''}>${escapeHtml(t.label)}${t.surcharge ? ` (+£${t.surcharge})` : ''}</option>`).join('');
+    const tierOpts = tiers.map(t => `<option value="${t.tier}" ${t.tier === '15days' ? 'selected' : ''}>${escapeHtml(t.label)}${t.surcharge ? ` (+£${t.surcharge})` : ''}</option>`).join('');
 
     o.querySelector('.ent-modal').innerHTML = `
       <div class="ent-title">New job</div>
@@ -483,6 +483,10 @@
           <input class="form-control" id="nj_urg" type="number" min="0" step="0.01" inputmode="decimal">
           <div class="ent-hint">From your Settings for the deadline chosen. You can change it.</div></div>
         <div class="form-group full"><div class="ent-chosen" style="background:#eef6f1;"><span>Total agreed fee</span><b id="nj_total">£0</b></div></div>
+        <div class="form-group"><label>Surveyor pay (£)</label>
+          <input class="form-control" id="nj_pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank to work it out">
+          <div class="ent-hint">Blank: worked out from the surveyor's rate when they claim it. A figure here is what they're paid.</div></div>
+        <div></div>
         <div class="form-group full"><label>Bill to</label>
           <div class="ent-seg" role="group" aria-label="Bill to" style="margin-bottom:0;">
             <button type="button" id="nj_billIntro">The introducer</button>
@@ -755,6 +759,7 @@
           urgency_surcharge: urg,
           quoted_amount: base === '' ? null : Number(base),
           agreed_amount: base === '' ? null : Number(base) + urg,
+          ...(val('nj_pay') !== '' ? { surveyor_pay_override: Number(val('nj_pay')), surveyor_pay_amount: Number(val('nj_pay')) } : {}),
           billing_mode: 'single',
           arranging_client_id: customerId,
           introducer_client_id: source === 'introducer' ? firm.id : null,
