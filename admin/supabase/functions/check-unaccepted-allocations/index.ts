@@ -9,7 +9,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { serviceKeyHeaders } from '../_shared/service-key.ts';
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, ADMIN_EMAIL } from '../_shared/email-templates.ts';
+import { sendAlert, emailWrapper, detailBlock, detailRow, SURVEY_LABELS } from '../_shared/email-templates.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SB_THAC_SERVICE_ROLE_KEY')!;
@@ -50,7 +50,7 @@ serve(async () => {
       ${rows}
       <a href="https://thac-enquiry-form-production.up.railway.app/admin/jobs.html?dispatch=unaccepted" class="cta-button">View in CRM →</a>
     `);
-    await sendEmail(ADMIN_EMAIL, `Allocated, not accepted — ${jobs.length} job${jobs.length === 1 ? '' : 's'} waiting 2+ days`, html);
+    await sendAlert('unaccepted', `Allocated, not accepted — ${jobs.length} job${jobs.length === 1 ? '' : 's'} waiting 2+ days`, html);
 
     const idList = jobs.map((j: any) => j.id).join(',');
     await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=in.(${idList})`, {

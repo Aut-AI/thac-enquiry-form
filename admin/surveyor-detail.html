@@ -391,7 +391,9 @@ function renderView() {
 
 function renderEdit() {
   const title = isNew ? 'New Surveyor' : 'Edit Surveyor';
-  const sub   = isNew ? 'Fill in the details below to add a surveyor.' : surveyor.full_name || '';
+  const sub   = isNew
+    ? 'Fill in the details below to add a surveyor. To use the app they register in it with the same email address: it links to this record, and you approve them under Surveyors, Pending.'
+    : surveyor.full_name || '';
 
   document.getElementById('pageBody').innerHTML = `
     <div class="detail-header">
@@ -664,7 +666,7 @@ async function toggleFirstPick() {
 }
 
 async function approveSurveyor() {
-  const rate = prompt('Enter surveyor\'s hourly rate (£):', '');
+  const rate = prompt('Enter surveyor\'s hourly rate (£):', surveyor.hourly_rate ?? '');
   if (rate === null) return;
 
   const hourlyRate = parseFloat(rate);

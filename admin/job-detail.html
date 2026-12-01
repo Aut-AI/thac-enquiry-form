@@ -2242,7 +2242,7 @@ async function fillFromBand() {
     const band = Number(document.getElementById('finBand').value);
     const [st, ps, sv] = await Promise.all([
       dbGet('survey_types', { 'survey_type': `eq.${job.survey_type}`, 'select': 'report_hours,hours_per_band', 'limit': 1 }),
-      dbGet('pricing_settings', { 'select': 'thac_hourly_rate', 'limit': 1 }),
+      dbGet('pricing_settings', { 'select': 'thac_hourly_rate,surveyor_urgency_share_pct', 'limit': 1 }),
       (job.surveyor_id || job.allocated_surveyor_id)
         ? dbGet('surveyors', { 'id': `eq.${job.surveyor_id || job.allocated_surveyor_id}`, 'select': 'hourly_rate', 'limit': 1 }) : null,
     ]);
@@ -2262,7 +2262,10 @@ async function fillFromBand() {
       if (!payRate) {
         showToast('No surveyor on the job yet, so pay is unchanged', 'error');
       } else {
-        document.getElementById('finSurveyor').value = Math.round((1 + perBand * band) * payRate * 100) / 100;
+        // Plus the surveyor's share of the urgency fee, as claim_job does.
+        const fee = parseFloat(document.getElementById('finSurcharge').value) || 0;
+        const share = fee * (Number(ps?.[0]?.surveyor_urgency_share_pct ?? 25) / 100);
+        document.getElementById('finSurveyor').value = Math.round(((1 + perBand * band) * payRate + share) * 100) / 100;
         msgs.push('pay');
       }
     }

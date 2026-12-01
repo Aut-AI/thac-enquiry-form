@@ -7,7 +7,7 @@
 // ============================================================
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, ADMIN_EMAIL } from '../_shared/email-templates.ts';
+import { sendAlert, emailWrapper, detailBlock, detailRow, SURVEY_LABELS } from '../_shared/email-templates.ts';
 import { serviceKeyHeaders } from "../_shared/service-key.ts";
 
 const CRM_URL = 'https://thac-enquiry-form-production.up.railway.app/admin';
@@ -78,7 +78,7 @@ serve(async (req) => {
       </a>
     `);
 
-    await sendEmail(ADMIN_EMAIL, subject, html);
+    await sendAlert('quote_declined', subject, html);
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   } catch (err) {

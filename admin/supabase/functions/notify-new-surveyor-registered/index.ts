@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sendEmail, emailWrapper, detailBlock, detailRow, ADMIN_EMAIL } from "../_shared/email-templates.ts";
+import { sendAlert, emailWrapper, detailBlock, detailRow } from "../_shared/email-templates.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SB_THAC_SERVICE_ROLE_KEY")!;
@@ -44,7 +44,7 @@ serve(async (req) => {
       </a>
     `);
 
-    await sendEmail(ADMIN_EMAIL, `New Surveyor Registration — ${surveyor.full_name}`, html);
+    await sendAlert('new_surveyor', `New Surveyor Registration — ${surveyor.full_name}`, html);
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   } catch (error) {

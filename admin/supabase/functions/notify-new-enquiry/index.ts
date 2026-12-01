@@ -6,7 +6,7 @@
 // ============================================================
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DEADLINE_LABELS, ADMIN_EMAIL } from '../_shared/email-templates.ts';
+import { sendAlert, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DEADLINE_LABELS } from '../_shared/email-templates.ts';
 import { serviceKeyHeaders } from "../_shared/service-key.ts";
 
 const SUPABASE_URL          = Deno.env.get('SUPABASE_URL')!;
@@ -111,7 +111,7 @@ serve(async (req) => {
       </a>
     `);
 
-    await sendEmail(ADMIN_EMAIL, subject, html);
+    await sendAlert('new_enquiry', subject, html);
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   } catch (err) {

@@ -337,6 +337,13 @@ async function renderTable() {
         <div style="font-weight:600;font-size:14px;">${s.full_name || '—'}</div>
         <div class="muted">${s.email || ''}</div>
         <div style="margin-top:4px;">${accountStatusBadge(s.account)}</div>
+        ${(() => {
+          // Registered in the app under a different email from a surveyor the
+          // office added by hand: same name, one with a login, one without.
+          const nm = x => (x.full_name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          const twin = nm(s) && allSurveyors.find(o => o.id !== s.id && o.status !== 'archived' && nm(o) === nm(s) && !!o.user_id !== !!s.user_id);
+          return twin ? `<div style="margin-top:4px;font-size:12px;color:#c8773a;" title="One of these has an app login and one doesn't. Keep the one with the login (approve it if pending) and delete the other.">${icon('alertTriangle', 12)} Possible duplicate: same name as another surveyor</div>` : '';
+        })()}
       </td>
       <td>${s.account?.last_sign_in_at ? timeAgo(s.account.last_sign_in_at) : '—'}</td>
       <td>${postcodeDisplay}</td>

@@ -72,7 +72,7 @@ export default function JobListScreen() {
 
     let query = supabase
       .from('jobs')
-      .select('id,reference,survey_type,site_postcode,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,claimed_at,enquiries(tree_count_band)')
+      .select('id,reference,survey_type,site_postcode,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,claimed_at,tree_count_band,urgency_surcharge,deadline_tier,enquiries(tree_count_band)')
       .order('sla_deadline', { ascending: true });
 
     if (filter === 'available') {
@@ -108,7 +108,7 @@ export default function JobListScreen() {
       ? Math.ceil((new Date(job.sla_deadline).getTime() - Date.now()) / 86400000)
       : null;
 
-    const band = (job as any).enquiries?.tree_count_band as string | undefined;
+    const band = ((job as any).tree_count_band || (job as any).enquiries?.tree_count_band) as string | undefined;
     const pay = payCtx ? payFor(job, band, payCtx) : (job.surveyor_pay_amount ?? null);
 
     return (

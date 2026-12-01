@@ -12,7 +12,7 @@
 // ============================================================
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { sendEmail, emailWrapper, urgencyStateBadge, statusDot, detailBlock, detailRow, SURVEY_LABELS, ADMIN_EMAIL } from '../_shared/email-templates.ts';
+import { sendAlert, emailWrapper, urgencyStateBadge, statusDot, detailBlock, detailRow, SURVEY_LABELS } from '../_shared/email-templates.ts';
 
 serve(async (req) => {
   try {
@@ -52,7 +52,7 @@ serve(async (req) => {
       </a>
     `);
 
-    await sendEmail(ADMIN_EMAIL, subject, html);
+    await sendAlert('job_handed_back', subject, html);
 
     return new Response(JSON.stringify({ success: true }), { status: 200 });
   } catch (err) {

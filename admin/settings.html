@@ -64,6 +64,17 @@ async function init() {
             <div class="field-hint">When a job becomes available, surveyors marked "First pick" on their profile get it to themselves for this long, then it opens to everyone in coverage. Next-working-day jobs are never held back. Set to 0 to switch first pick off.</div>
           </div>
 
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Surveyor Share of the Urgency Fee
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="number" id="urgencySharePct" step="1" min="0" max="100" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">%</span>
+            </div>
+            <div class="field-hint">Added to the surveyor's pay when they claim a job. E.g. at 25%, a job with a £100 urgency fee pays the surveyor £25 extra. Pay you type on a job by hand is used as it is. Set to 0 to switch off.</div>
+          </div>
+
           <button class="btn btn-primary" onclick="saveSettings()" style="margin-top: 12px;">
             Save Settings
           </button>
@@ -116,8 +127,21 @@ async function init() {
         </div>
 
         <div class="card">
+          <div class="card-title">Alert Emails</div>
+          <div class="field-hint" style="margin-bottom: 16px;">Who the CRM emails when something happens (new enquiry, quote accepted, job claimed and so on).</div>
+          <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;" for="alertEmails">Send every alert to</label>
+          <input type="text" id="alertEmails" class="pricing-input" placeholder="you@example.com">
+          <div class="field-hint">Several addresses are fine: separate them with commas.</div>
+          <label style="display: block; margin: 20px 0 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;" for="alertExtraEmail">Also send some alerts to</label>
+          <input type="text" id="alertExtraEmail" class="pricing-input" placeholder="e.g. your Gmail address (optional)">
+          <div class="field-hint" style="margin-bottom: 10px;">This address only gets the alerts ticked below.</div>
+          <div id="alertExtraTypes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 16px;"></div>
+          <button class="btn btn-primary" onclick="saveAlertSettings()" style="margin-top: 16px;">Save Alert Emails</button>
+        </div>
+
+        <div class="card">
           <div class="card-title">Work log (historic spreadsheet)</div>
-          <div class="field-hint" style="margin-bottom: 12px;">Searchable from the Work log button on any job page. Re-import to replace it with a newer spreadsheet.</div>
+          <div class="field-hint" style="margin-bottom: 12px;">Search it from Work Log in the left-hand menu, or the Work log button on any job page. Re-import to replace it with a newer spreadsheet.</div>
           <a class="btn btn-secondary" href="import-worklog.html">Import work log</a>
         </div>
 
@@ -141,6 +165,56 @@ async function init() {
   await loadSurcharges();
   await loadRequestOptions();
   await loadTravelAreas();
+  await loadAlertSettings();
+}
+
+// ---- Alert emails (table alert_settings; read by the Edge Functions) ----
+
+const ALERT_TYPES = [
+  ['quote_accepted',   'Customer accepts a quote'],
+  ['surveyor_claimed', 'Surveyor accepts / claims a job'],
+  ['new_enquiry',      'New enquiry from the website'],
+  ['quote_declined',   'Customer declines a quote'],
+  ['job_created',      'New job put on the map'],
+  ['job_handed_back',  'Surveyor hands a job back'],
+  ['field_data',       'Survey data sent'],
+  ['unaccepted',       'Allocated job not accepted after 2 days'],
+  ['new_surveyor',     'New surveyor registers'],
+];
+
+async function loadAlertSettings() {
+  const box = document.getElementById('alertExtraTypes');
+  try {
+    const s = (await dbGet('alert_settings', { 'select': '*', 'id': 'eq.1' }))?.[0];
+    if (!s) throw new Error('Run the 20261130002 migration first');
+    document.getElementById('alertEmails').value = s.alert_emails || '';
+    document.getElementById('alertExtraEmail').value = s.extra_email || '';
+    box.innerHTML = ALERT_TYPES.map(([k, label]) => `
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;">
+        <input type="checkbox" data-alert="${k}" ${(s.extra_alerts || []).includes(k) ? 'checked' : ''}><span>${label}</span>
+      </label>`).join('');
+  } catch (e) {
+    box.innerHTML = `<p class="muted">Error loading: ${e.message}</p>`;
+  }
+}
+
+async function saveAlertSettings() {
+  const emailOk = v => v.split(/[,;\s]+/).filter(Boolean).every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+  const main = document.getElementById('alertEmails').value.trim();
+  const extra = document.getElementById('alertExtraEmail').value.trim();
+  if (!main || !emailOk(main)) { showToast('Enter at least one valid email address for every alert', 'error'); return; }
+  if (extra && !emailOk(extra)) { showToast('The "also send to" address doesn\'t look right', 'error'); return; }
+  try {
+    await dbUpdate('alert_settings', 'id=eq.1', {
+      alert_emails: main,
+      extra_email: extra || null,
+      extra_alerts: [...document.querySelectorAll('#alertExtraTypes input[data-alert]:checked')].map(c => c.dataset.alert),
+      updated_at: new Date().toISOString(),
+    });
+    showToast('Alert emails saved');
+  } catch (e) {
+    showToast('Error saving: ' + e.message, 'error');
+  }
 }
 
 // ---- Hourly rate (existing) ----
@@ -151,6 +225,7 @@ async function loadSettings() {
     if (data?.[0]) {
       document.getElementById('thacRate').value = data[0].thac_hourly_rate || 100;
       document.getElementById('firstPickHours').value = data[0].first_pick_hours ?? 1;
+      document.getElementById('urgencySharePct').value = data[0].surveyor_urgency_share_pct ?? 25;
     }
   } catch (e) {
     showToast('Error loading settings: ' + e.message, 'error');
@@ -171,9 +246,15 @@ async function saveSettings() {
       showToast('First pick window must be 0 or more hours', 'error');
       return;
     }
+    const sharePct = parseFloat(document.getElementById('urgencySharePct').value);
+    if (isNaN(sharePct) || sharePct < 0 || sharePct > 100) {
+      showToast('Urgency share must be between 0 and 100%', 'error');
+      return;
+    }
     await dbUpdate('pricing_settings', 'id=eq.1', {
       thac_hourly_rate: thacRate,
-      first_pick_hours: fpHours
+      first_pick_hours: fpHours,
+      surveyor_urgency_share_pct: sharePct
     });
     showToast('Settings saved');
   } catch (e) {

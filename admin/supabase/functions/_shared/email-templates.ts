@@ -3,6 +3,9 @@
 // Shared across all notification edge functions
 // ============================================================
 
+import { serviceKeyHeaders } from './service-key.ts';
+
+// Fallback only: who gets alerts is set in CRM Settings (see sendAlert below).
 export const ADMIN_EMAIL = 'trevor@heapsarboriculture.co.uk';
 export const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
 // heapsarboriculture.co.uk is verified in Trevor's own Resend account
@@ -130,12 +133,6 @@ export async function sendEmail(to: string | string[], subject: string, html: st
     .map((t) => t.trim())
     .filter((t) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)))];
   if (!toList.length) throw new Error('No valid email address to send to');
-  // Alerts to Trevor say where and why they were sent, so it is clear which
-  // inbox CRM emails land in.
-  if (toList.some((t) => t.toLowerCase() === ADMIN_EMAIL.toLowerCase())) {
-    html = html.replace('This is an automated notification.',
-      `This is an automated notification from the THAC CRM, sent to ${ADMIN_EMAIL} because it is the CRM's admin inbox.`);
-  }
   const cc = TESTING_CC && !toList.includes(TESTING_CC) ? [TESTING_CC] : undefined;
 
   const res = await fetch('https://api.resend.com/emails', {
@@ -161,6 +158,44 @@ export async function sendEmail(to: string | string[], subject: string, html: st
     throw new Error(`Resend error: ${error}`);
   }
   return { success: true };
+}
+
+// ── Office alerts ───────────────────────────────────────────
+// Who gets each CRM alert is set in Settings (table alert_settings, Trevor
+// 30 Nov 2026): alert_emails get every alert; extra_email also gets the
+// alert types ticked in extra_alerts (his Gmail, for the "accepted" ones).
+// Falls back to ADMIN_EMAIL if the settings can't be read.
+export type AlertType =
+  | 'new_enquiry' | 'quote_accepted' | 'quote_declined' | 'job_created'
+  | 'surveyor_claimed' | 'job_handed_back' | 'field_data' | 'unaccepted'
+  | 'new_surveyor';
+
+async function alertRecipients(alert: AlertType): Promise<{ to: string[]; extra: boolean }> {
+  try {
+    const key = Deno.env.get('SB_THAC_SERVICE_ROLE_KEY') || '';
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/alert_settings?select=*&id=eq.1`, {
+      headers: serviceKeyHeaders(key),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const s = (await res.json())?.[0];
+    if (!s) throw new Error('no alert_settings row');
+    const to = [s.alert_emails];
+    const extra = !!s.extra_email && (s.extra_alerts || []).includes(alert);
+    if (extra) to.push(s.extra_email);
+    return { to, extra };
+  } catch (e) {
+    console.error('alert_settings unreadable, using ADMIN_EMAIL:', e);
+    return { to: [ADMIN_EMAIL], extra: false };
+  }
+}
+
+export async function sendAlert(alert: AlertType, subject: string, html: string) {
+  const { to } = await alertRecipients(alert);
+  // Alerts say why they were sent, so it is clear which inbox CRM emails
+  // land in and where to change it.
+  html = html.replace('This is an automated notification.',
+    'This is an automated notification from the THAC CRM. Change who gets these in CRM Settings, Alert emails.');
+  return sendEmail(to, subject, html);
 }
 
 // ── Survey type labels ──────────────────────────────────────

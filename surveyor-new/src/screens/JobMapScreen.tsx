@@ -74,7 +74,7 @@ export default function JobMapScreen() {
     const serviceOutcodes = surveyorId ? await fetchServiceOutcodes(surveyorId) : new Set<string>();
     const payCtx = await loadPayContext(surveyorId || null);
 
-    const JOB_FIELDS = 'id,reference,survey_type,site_postcode,site_lat,site_lng,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,enquiry_id,enquiries(tree_count_band)';
+    const JOB_FIELDS = 'id,reference,survey_type,site_postcode,site_lat,site_lng,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,enquiry_id,tree_count_band,urgency_surcharge,deadline_tier,enquiries(tree_count_band)';
 
     // Available jobs (unclaimed, within this surveyor's coverage area) and
     // this surveyor's own allocated jobs not yet surveyed (no
@@ -115,8 +115,8 @@ export default function JobMapScreen() {
       const combined = [...filteredAvailable, ...(mineResult.data || [])];
       const jobsWithTreeCount = combined.map((job: any) => ({
         ...job,
-        tree_count_band: job.enquiries?.tree_count_band || null,
-        surveyor_pay_amount: payFor(job, job.enquiries?.tree_count_band, payCtx),
+        tree_count_band: job.tree_count_band || job.enquiries?.tree_count_band || null,
+        surveyor_pay_amount: payFor(job, job.tree_count_band || job.enquiries?.tree_count_band, payCtx),
       }));
       setJobs(jobsWithTreeCount);
     }
