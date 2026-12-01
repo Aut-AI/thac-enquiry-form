@@ -1475,7 +1475,9 @@ function renderLinkedJobButton() {
 async function openAllocateModal() {
   // Load surveyors for dropdown
   try {
-    const survs = await dbGet('surveyors', { 'select': 'id,full_name', 'status': 'neq.archived', 'order': 'full_name.asc' });
+    // Active surveyors only: archived, paused and not-yet-approved (test)
+    // sign-ups can't take the job anyway (Trevor, 30 Nov 2026).
+    const survs = await dbGet('surveyors', { 'select': 'id,full_name', 'status': 'eq.active', 'order': 'full_name.asc' });
     const options = survs.map(s => `<option value="${s.id}">${s.full_name}</option>`).join('');
     document.getElementById('allocSurveyor').innerHTML = `<option value="">— Choose surveyor —</option>${options}`;
 
@@ -2290,9 +2292,12 @@ async function deleteJob() {
 }
 
 async function saveFinancials() {
-  const agreed_amount       = parseFloat(document.getElementById('finAgreed').value)    || null;
-  const urgency_surcharge   = parseFloat(document.getElementById('finSurcharge').value) || null;
-  const surveyor_pay_amount = parseFloat(document.getElementById('finSurveyor').value)  || null;
+  // A blank box is "not set"; 0 is a real figure (it used to become null,
+  // and urgency_surcharge can't be null, so Save failed: Trevor, 30 Nov).
+  const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+  const agreed_amount       = num('finAgreed');
+  const urgency_surcharge   = num('finSurcharge') ?? 0;
+  const surveyor_pay_amount = num('finSurveyor');
 
   // A pay figure typed by hand is kept when a surveyor claims the job
   // (surveyor_pay_override); otherwise claiming works it out from their rate.

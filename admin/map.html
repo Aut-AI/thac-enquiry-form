@@ -98,16 +98,25 @@ let mapJobs     = [];
 const DOT_COLORS = {
   red:      '#dc2626',
   plans:    '#7c3aed',   // unallocated, plans still to come
+  pending:  '#f59e0b',   // allocated by the office, surveyor hasn't accepted yet
   orange:   '#16a34a',
 };
 
 const DOT_LABELS = {
   red:      'Unallocated',
   plans:    'Unallocated, awaiting plans',
+  pending:  'Allocated (pending)',
   orange:   'Allocated',
 };
+// Allocated in the CRM and still waiting for that surveyor to accept: not
+// rejected and not timed out (same test as first_pick_blocks in the DB).
+// Amber with their initials until they accept (Trevor, 30 Nov 2026).
+const allocationLive = job => job.dispatch_state === 'red' && job.allocated_surveyor_id && !job.surveyor_id
+  && !job.allocation_rejected_at && job.allocated_at
+  && new Date(job.allocated_at).getTime() + (Number(job.allocation_timeout_hours) || 48) * 3600000 > Date.now();
 // A map job still waiting on plans gets its own colour while unallocated.
-const pinState = job => (job.dispatch_state === 'red' && job.plans_outstanding) ? 'plans' : job.dispatch_state;
+const pinState = job => allocationLive(job) ? 'pending'
+  : (job.dispatch_state === 'red' && job.plans_outstanding) ? 'plans' : job.dispatch_state;
 
 let markerByJobId = {};      // job id -> its pin, for the search box
 let searchMarker = null;     // temporary pin for a searched postcode with no job on it
@@ -118,7 +127,7 @@ let coverageOverlays = [];   // circles + markers currently drawn, cleared on ev
 
 // Distinct from DOT_COLORS (job dispatch states) so a surveyor's coverage
 // circle is never confused with an unallocated/claimed/attended/sent pin.
-const COVERAGE_COLORS = ['#8b5cf6', '#ec4899', '#06b6d4', '#f59e0b', '#6366f1', '#d946ef', '#84cc16', '#0ea5e9', '#14b8a6', '#f43f5e'];
+const COVERAGE_COLORS = ['#8b5cf6', '#ec4899', '#06b6d4', '#be185d', '#6366f1', '#d946ef', '#84cc16', '#0ea5e9', '#14b8a6', '#f43f5e'];
 
 // First + last initial where available (e.g. "Bob Example" -> "BE"), so
 // pins for different surveyors are distinguishable at a glance without
@@ -161,7 +170,7 @@ async function init() {
             ${label}
           </div>`).join('')}
         <div style="font-size:11px;color:var(--text-muted);margin-top:8px;padding-top:8px;border-top:1px solid #e5e7eb;">
-          Letters on a pin are the claiming surveyor's initials
+          Letters on a pin are the surveyor's initials
         </div>
       </div>
 
@@ -226,7 +235,7 @@ async function fetchAndPlot() {
   document.getElementById('mapStatus').textContent = 'Loading jobs…';
   try {
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,dispatch_state,urgency_state,site_postcode,site_lat,site_lng,agreed_amount,surveyor_id,plans_outstanding',
+      'select': 'id,reference,survey_type,job_type,dispatch_state,urgency_state,site_postcode,site_lat,site_lng,agreed_amount,surveyor_id,plans_outstanding,allocated_surveyor_id,allocated_at,allocation_rejected_at,allocation_timeout_hours',
       'is_archived': 'not.eq.true',
       'dispatch_state': 'in.(red,orange)',
       'order': 'created_at.desc',
@@ -298,7 +307,8 @@ function plotJobs(jobs) {
       <circle cx="11" cy="11" r="9" fill="${color}" stroke="white" stroke-width="2.5"/>
     </svg>`;
 
-    const surveyorName = job.surveyor_id ? (surveyorNameById[job.surveyor_id] || 'Unknown surveyor') : null;
+    const whoId = job.surveyor_id || (allocationLive(job) ? job.allocated_surveyor_id : null);
+    const surveyorName = whoId ? (surveyorNameById[whoId] || 'Unknown surveyor') : null;
     const initials = surveyorInitials(surveyorName);
 
     const marker = new google.maps.Marker({
@@ -327,7 +337,7 @@ function plotJobs(jobs) {
             <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:4px;vertical-align:middle;"></span>
             ${dispatchLabel}
           </div>
-          <div style="font-size:13px;margin-bottom:3px;"><span style="display:inline-flex;align-items:center;gap:6px;">${icon('user')}${surveyorName || 'Unclaimed'}</span></div>
+          <div style="font-size:13px;margin-bottom:3px;"><span style="display:inline-flex;align-items:center;gap:6px;">${icon('user')}${surveyorName ? surveyorName + (job.surveyor_id ? '' : ' (not accepted yet)') : 'Unclaimed'}</span></div>
           ${job.agreed_amount ? `<div style="font-size:13px;margin-bottom:10px;"><span style="display:inline-flex;align-items:center;gap:6px;">${icon('currency')}£${Number(job.agreed_amount).toLocaleString()}</span></div>` : '<div style="margin-bottom:10px;"></div>'}
           <a href="job-detail.html?id=${job.id}"
              style="display:block;background:#1a3d2b;color:white;padding:7px 12px;border-radius:7px;

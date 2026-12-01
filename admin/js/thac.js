@@ -400,6 +400,11 @@ function databaseSelect(j, handler) {
 // Pass the job as well to get the fuller label (part invoiced, job complete),
 // and long = true for Trevor's full wording where there's room.
 function dispatchBadge(state, job, long = false) {
+  // Allocated in the CRM but the surveyor hasn't accepted yet: amber, not
+  // the red "Unallocated" (Trevor, 30 Nov 2026; amber pin on the map too).
+  if (job && state === 'red' && job.allocated_surveyor_id && !job.surveyor_id && !job.allocation_rejected_at) {
+    return `<span class="badge badge-elevated"${statusHelpAttr('unaccepted')}>${icon('clock', 12)}Allocated (pending)</span>`;
+  }
   const m = getDispatchMeta(state);
   const label = job ? jobStageLabel(job, long) : m.label;
   return `<span class="badge ${m.cls}"${statusHelpAttr(state)}>${dispatchGlyph(state)}${label}</span>`;

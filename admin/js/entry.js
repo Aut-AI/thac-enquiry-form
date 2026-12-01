@@ -421,8 +421,8 @@
       <div class="ent-title">New job</div>
       <div class="ent-sub">Fill it in the order the work comes in. Only the starred boxes are needed.</div>
 
-      <div class="ent-section">1. Who sent the work?</div>
-      <div class="ent-seg" role="group" aria-label="Who sent the work">
+      <div class="ent-section">1. Who requested the survey?</div>
+      <div class="ent-seg" role="group" aria-label="Who requested the survey">
         <button type="button" id="nj_srcIntro">An introducer (Heritage, Plus Rooms, Trinity, an architect...)</button>
         <button type="button" id="nj_srcDirect">The client directly</button>
       </div>
@@ -436,21 +436,22 @@
         </div>
       </div>
 
-      <div class="ent-section">2. Site and end client</div>
+      <div class="ent-section">2. Site and <span class="nj_ec">end client</span></div>
       <div class="ent-grid">
+        <div class="form-group full"><label>Site address</label>
+          <input class="form-control" id="nj_street" autocomplete="off" placeholder="Building or house number and street, e.g. Southampton Lighthouse International Church, St Mary's Road"></div>
         <div class="form-group"><label>Site postcode <span class="req">*</span></label>
           <input class="form-control" id="nj_pc" style="text-transform:uppercase" autocomplete="off"></div>
-        <div class="form-group"><label>Site address</label>
-          <input class="form-control" id="nj_street" autocomplete="off" placeholder="House number and street"></div>
+        <div></div>
         ${pinBlock('nj_')}
         <div class="form-group full" id="nj_endPickWrap"><label>End client: already on the system?</label>
           <div id="nj_endPick"></div>
           <div class="ent-hint">Pick them to fill in the details below. Someone new is saved as a customer when you create the job.</div></div>
-        <div class="form-group"><label>End client name</label>
+        <div class="form-group"><label><span class="nj_ecU">End client</span> name</label>
           <input class="form-control" id="nj_endname" autocomplete="off" placeholder="Homeowner, policyholder..."></div>
-        <div class="form-group"><label>End client phone(s)</label>
+        <div class="form-group"><label><span class="nj_ecU">End client</span> phone(s)</label>
           <input class="form-control" id="nj_endphone" autocomplete="off" placeholder="Separate several with commas"></div>
-        <div class="form-group full"><label>End client email(s)</label>
+        <div class="form-group full"><label><span class="nj_ecU">End client</span> email(s)</label>
           <input class="form-control" id="nj_endemail" autocomplete="off" placeholder="Separate several with commas"></div>
       </div>
 
@@ -490,8 +491,11 @@
         <div class="form-group full"><label>Bill to</label>
           <div class="ent-seg" role="group" aria-label="Bill to" style="margin-bottom:0;">
             <button type="button" id="nj_billIntro">The introducer</button>
-            <button type="button" id="nj_billEnd">The end client</button>
+            <button type="button" id="nj_billEnd">The <span class="nj_ec">end client</span></button>
           </div></div>
+        <div class="form-group full" id="nj_billAddrWrap"><label>Invoice address</label>
+          <textarea class="form-control" id="nj_billaddr" rows="3" placeholder="Leave blank if it's the site address"></textarea>
+          <div class="ent-hint">Where the invoice goes, if not the site (e.g. the client's home address).</div></div>
         <div class="form-group full"><label>Notes</label>
           <textarea class="form-control" id="nj_notes" rows="3" placeholder="Internal notes (access, parking, who to ring...)"></textarea></div>
       </div>
@@ -517,6 +521,7 @@
       billTo = b;
       $('nj_billIntro').classList.toggle('on', b === 'introducer');
       $('nj_billEnd').classList.toggle('on', b === 'end_client');
+      $('nj_billAddrWrap').hidden = b !== 'end_client';
     }
     $('nj_billIntro').onclick = () => { if (source === 'direct') { showToast('A direct job has no introducer to bill', 'error'); return; } setBill('introducer'); };
     $('nj_billEnd').onclick = () => setBill('end_client');
@@ -659,6 +664,10 @@
       $('nj_introBox').hidden = s !== 'introducer';
       $('nj_directBox').hidden = s !== 'direct';
       $('nj_endPickWrap').hidden = s !== 'introducer';
+      // A direct job has no "end client": the person who asked is the
+      // client (Trevor was confused by "end client" here, 30 Nov 2026).
+      document.querySelectorAll('#entModal .nj_ec').forEach(e => { e.textContent = s === 'direct' ? 'client' : 'end client'; });
+      document.querySelectorAll('#entModal .nj_ecU').forEach(e => { e.textContent = s === 'direct' ? 'Client' : 'End client'; });
       if (s === 'introducer') renderEndPick();
       if (s === 'direct') { setBill('end_client'); renderDirectPick(); $('nj_feehint').textContent = ''; }
       else renderIntro();
@@ -771,6 +780,7 @@
           end_client_email: splitEmails(val('nj_endemail')).join(', ') || null,
           billing_contact_name: billingName,
           billing_contact_email: billingEmail,
+          ...(billTo === 'end_client' && val('nj_billaddr') ? { billing_address: val('nj_billaddr') } : {}),
           survey_date: val('nj_date') || null,
           internal_notes: val('nj_notes') || null,
         };
