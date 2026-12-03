@@ -27,7 +27,8 @@ let filterOpen = false;
 let activeReports = 'all';   // all | db_todo | report_todo (office to-dos)
 let activeSurveyor = 'all';  // all | none | surveyor id
 let surveyorList = [];
-let sort = { key: 'created', dir: 'desc' };
+// Soonest SLA deadline first (Trevor, 2 Dec 2026)
+let sort = { key: 'sla', dir: 'asc' };
 
 // Read urgency param from dashboard stat card links
 const _urlParams = new URLSearchParams(window.location.search);
@@ -67,7 +68,7 @@ async function init() {
 async function loadJobs() {
   try {
     const jobsData = await dbGet('jobs', {
-      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at',
+      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before',
       'order': 'created_at.desc',
       'limit': 1000
     });
@@ -105,8 +106,10 @@ function renderTable() {
     } else {
       filtered = filtered.filter(j => matchesStatus(j, activeFilter));
     }
-  } else {
-    filtered = filtered.filter(j => !j.is_archived);
+  } else if (!searchQuery) {
+    // A search on the Active tab looks through every job, archived and
+    // Pending included, so old jobs can still be found.
+    filtered = filtered.filter(isActiveJob);
   }
 
   if (activeUrgency !== 'all') {
@@ -121,8 +124,6 @@ function renderTable() {
 
   if (activeReports === 'db_todo') {
     filtered = filtered.filter(j => !j.axi_prepared);
-  } else if (activeReports === 'db_jpeg') {
-    filtered = filtered.filter(j => j.axi_prepared && j.database_plan === 'jpeg');
   } else if (activeReports === 'report_todo') {
     filtered = filtered.filter(j => !j.report_drafted);
   }
@@ -162,6 +163,7 @@ function renderTable() {
     address:     j => siteAddress(j),
     introducer:  j => introducerLabel(introducerById[j.introducer_client_id]),
     created:     j => j.created_at,
+    sla:         j => j.sla_deadline,
     type:        j => getSurveyLabel(j.survey_type || j.job_type),
     postcode:    j => j.site_postcode,
     surveyDate:  j => j.survey_date,
@@ -169,7 +171,7 @@ function renderTable() {
     dispatch:    j => DISPATCH_ORDER[j.dispatch_state] ?? 99,
     info:        j => j.extended_info_received ? 1 : 0,
     surveyor:    j => j.surveyor_name,
-    database:    j => ({ '': 0, jpeg: 1, created: 2, digital: 3 })[databaseValue(j)],
+    database:    j => ({ '': 0, na: 1, jpeg: 2, created: 3, jpeg_dxf: 4 })[databaseValue(j)],
     drafted:     j => j.report_drafted ? 1 : 0,
     value:       j => j.agreed_amount == null ? null : Number(j.agreed_amount),
   });
@@ -189,6 +191,7 @@ function renderTable() {
       <td>${getSurveyLabel(j.survey_type || j.job_type)}</td>
       <td>${j.site_postcode || '—'}</td>
       <td>${j.survey_date ? formatDate(j.survey_date) : '<span class="muted">TBC</span>'}</td>
+      <td>${j.sla_deadline ? formatDate(j.sla_deadline) : '<span class="muted">—</span>'}${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
       <td>${urgencyColorBadge(j.urgency_state)}</td>
       <td>${dispatchBadge(j.dispatch_state, j)}</td>
       <td>${surveyorCell}</td>
@@ -210,6 +213,7 @@ function renderTable() {
           ${sortTh('Survey Type', 'type', sort)}
           ${sortTh('Postcode', 'postcode', sort)}
           ${sortTh('Survey Date', 'surveyDate', sort)}
+          ${sortTh('SLA Deadline', 'sla', sort)}
           ${sortTh('Urgency', 'urgency', sort)}
           ${sortTh('Stage', 'dispatch', sort)}
           ${sortTh('Surveyor', 'surveyor', sort)}
@@ -223,7 +227,7 @@ function renderTable() {
 }
 
 const STATUS_FILTERS = [
-  ['all', 'All', null],
+  ['all', 'Active', null],
   ['pending_approval', 'Pending', 'clock'],
   ['plans', 'Awaiting Plans', 'alertTriangle'],
   ['red', 'Unallocated', 'urgent'],
@@ -236,15 +240,22 @@ const STATUS_FILTERS = [
   ['archived', 'Complete', 'archive'],
 ];
 const URGENCY_FILTERS = [['all', 'Any', null], ['red', 'Urgent', 'urgent'], ['orange', 'Elevated', 'elevated'], ['yellow', 'Standard', 'standard'], ['grey', 'Low', 'low']];
-const REPORT_FILTERS = [['all', 'Any'], ['db_todo', 'Database to create'], ['db_jpeg', 'Awaiting digital plan'], ['report_todo', 'Report to draft']];
+const REPORT_FILTERS = [['all', 'Any'], ['db_todo', 'Database to do'], ['report_todo', 'Report to draft']];
 
 // Archived surveyors stay in the filter while they still have jobs
 function allJobsHaveSurveyor(jobs, id) {
   return (jobs || []).some(j => j.surveyor_id === id);
 }
 
+// The default "Active" tab hides archived jobs and Pending ones (quote not
+// accepted yet) until they move on or are un-archived (Trevor, 2 Dec 2026).
+// Both still have their own tabs.
+function isActiveJob(j) {
+  return !j.is_archived && !['archived', 'pending_approval'].includes(j.dispatch_state);
+}
+
 function statusCount(key) {
-  if (key === 'all') return allJobs.filter(j => !j.is_archived).length;
+  if (key === 'all') return allJobs.filter(isActiveJob).length;
   return allJobs.filter(j => matchesStatus(j, key)).length;
 }
 

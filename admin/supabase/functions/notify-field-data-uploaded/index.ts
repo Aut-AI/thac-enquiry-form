@@ -75,10 +75,11 @@ serve(async (req) => {
         detailRow('SLA Deadline', slaDate),
         daysRemaining ? detailRow('Time Remaining', daysRemaining) : '',
         detailRow('Urgency', urgencyStateBadge(record.urgency_state)),
-        detailRow('Database', `<span style="color:${record.axi_prepared && record.database_plan !== 'jpeg' ? '#1a3a2a' : '#c8773a'};">${
-          !record.axi_prepared ? 'Not created yet'
-          : record.database_plan === 'jpeg' ? 'From a JPEG, awaiting digital plan'
-          : record.database_plan === 'digital' ? 'From the digital plan' : 'Created'}</span>`),
+        detailRow('Database', `<span style="color:${record.axi_prepared ? '#1a3a2a' : '#c8773a'};">${
+          !record.axi_prepared ? 'To do'
+          : record.database_plan === 'na' ? 'Not needed'
+          : record.database_plan === 'jpeg' ? 'Done with JPEG'
+          : (record.database_plan === 'jpeg_dxf' || record.database_plan === 'digital') ? 'Done with JPEG and DXF' : 'Done'}</span>`),
         detailRow('Report Drafted', `<span style="color:${record.report_drafted ? '#1a3a2a' : '#c8773a'};">${record.report_drafted ? 'Yes' : 'Pending'}</span>`),
       ].join(''))}
 

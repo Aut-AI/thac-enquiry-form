@@ -137,6 +137,8 @@
     if (c.parent_client_id) row.parent_client_id = c.parent_client_id;
     if (c.default_fee != null && c.default_fee !== '') row.default_fee = Number(c.default_fee);
     if (c.default_bill_to) row.default_bill_to = c.default_bill_to;
+    if (c.invoice_email) row.invoice_email = c.invoice_email;
+    if (c.po_number) row.po_number = c.po_number;
     const inserted = await dbInsert('clients', row);
     const id = inserted?.[0]?.id;
     if (!id) throw new Error('The contact was not saved');
@@ -164,6 +166,10 @@
           </div>
         <div class="form-group"><label>Phone</label>
           <input class="form-control" id="${p}phone" type="tel" autocomplete="off"></div>
+        <div class="form-group"><label>Invoice email <span class="muted" style="font-weight:400;">(if invoices go elsewhere)</span></label>
+          <input class="form-control" id="${p}invemail" autocomplete="off" placeholder="e.g. accounts@..."></div>
+        <div class="form-group"><label>PO number <span class="muted" style="font-weight:400;">(if they use one)</span></label>
+          <input class="form-control" id="${p}po" autocomplete="off"></div>
         <div class="form-group"><label>Postcode</label>
           <input class="form-control" id="${p}pc" style="text-transform:uppercase" autocomplete="off"></div>
         <div class="form-group full"><label>Address line 1</label>
@@ -191,6 +197,8 @@
       company_name: val(p + 'company'),
       email: val(p + 'email'),
       phone: val(p + 'phone'),
+      invoice_email: val(p + 'invemail'),
+      po_number: val(p + 'po'),
       address_line_1: val(p + 'a1'),
       address_city: val(p + 'city'),
       address_county: val(p + 'county'),
@@ -200,7 +208,7 @@
 
   function checkCustomer(c) {
     if (!c.full_name && !c.company_name) return 'Enter a contact name or a company';
-    const bad = badEmail(c.email);
+    const bad = badEmail(c.email) || badEmail(c.invoice_email);
     if (bad) return `"${bad}" does not look like an email address`;
     return null;
   }
@@ -352,7 +360,7 @@
     ['insurer_mortgage', 'Insurer / Mortgage Lender'],
     ['nhbc', 'Foundation Depths (NHBC)'],
     ['site_visit', 'Site Visit & Advice'],
-    ['resistograph', 'Resistograph Testing'],
+    ['decay_detection', 'Decay Detection (Resistograph)'],
     ['lscp', 'Landscaping Plans'],
     ['supervision', 'Site Supervision'],
     ['tpo', 'TPO Application'],
@@ -459,6 +467,12 @@
       <div class="ent-grid">
         <div class="form-group"><label>Survey type <span class="req">*</span></label>
           <select class="form-control" id="nj_type"><option value="">Select...</option>${typeOpts}</select></div>
+        <div class="full ent-grid" id="nj_decayBox" hidden style="grid-template-columns:1fr 2fr;">
+          <div class="form-group"><label>Trees to test</label>
+            <input class="form-control" id="nj_decayTrees" type="number" min="1" step="1" value="1"></div>
+          <div class="form-group"><label>What they get</label>
+            <select class="form-control" id="nj_decayOpt">${DECAY_OPTIONS.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('')}</select></div>
+        </div>
         <div class="form-group"><label>Reference</label>
           <input class="form-control" id="nj_ref" value="${escapeHtml(nextReference([...usedRefs].map(r => r.toUpperCase())))}" autocomplete="off">
           <div class="ent-hint">Next free TH number. Change it to use your own.</div></div>
@@ -468,6 +482,12 @@
           <input class="form-control" id="nj_instructed" type="date" value="${new Date().toLocaleDateString('en-CA')}"></div>
         <div class="form-group"><label>Survey date</label>
           <input class="form-control" id="nj_date" type="date"></div>
+        <div class="form-group"><label>Requested survey date</label>
+          <input class="form-control" id="nj_reqdate" type="date">
+          <div class="ent-hint">The date the client asked for, if any.</div></div>
+        <div class="form-group"><label>Not before</label>
+          <input class="form-control" id="nj_notbefore" type="date">
+          <div class="ent-hint">Can't be done before this date. Surveyors don't see it until 2 weeks before.</div></div>
         <div class="form-group"><label>Start as</label>
           <select class="form-control" id="nj_dispatch">
             <option value="red">On the map (Unallocated)</option>
@@ -481,8 +501,8 @@
           <input class="form-control" id="nj_base" type="number" min="0" step="0.01" inputmode="decimal">
           <div class="ent-hint" id="nj_feehint"></div></div>
         <div class="form-group"><label>Urgency fee (£)</label>
-          <input class="form-control" id="nj_urg" type="number" min="0" step="0.01" inputmode="decimal">
-          <div class="ent-hint">From your Settings for the deadline chosen. You can change it.</div></div>
+          ${urgencyFeeSelect('nj_urg', tiers, 0)}
+          <div class="ent-hint">Your Settings amounts. Follows the deadline; pick another or "Other amount".</div></div>
         <div class="form-group full"><div class="ent-chosen" style="background:#eef6f1;"><span>Total agreed fee</span><b id="nj_total">£0</b></div></div>
         <div class="form-group"><label>Surveyor pay (£)</label>
           <input class="form-control" id="nj_pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank to work it out">
@@ -493,6 +513,9 @@
             <button type="button" id="nj_billIntro">The introducer</button>
             <button type="button" id="nj_billEnd">The <span class="nj_ec">end client</span></button>
           </div></div>
+        <div class="form-group"><label>PO number</label>
+          <input class="form-control" id="nj_po" autocomplete="off" placeholder="If the client gave one"></div>
+        <div></div>
         <div class="form-group full" id="nj_billAddrWrap"><label>Invoice address</label>
           <textarea class="form-control" id="nj_billaddr" rows="3" placeholder="Leave blank if it's the site address"></textarea>
           <div class="ent-hint">Where the invoice goes, if not the site (e.g. the client's home address).</div></div>
@@ -506,15 +529,35 @@
 
     // ---- price ----
     const tierBy = Object.fromEntries(tiers.map(t => [t.tier, t]));
-    function setUrgencyFromDeadline() { $('nj_urg').value = tierBy[val('nj_deadline')]?.surcharge ?? 0; total(); }
+    function setUrgencyFromDeadline() { setUrgencyFee('nj_urg', tierBy[val('nj_deadline')]?.surcharge ?? 0); total(); }
     function total() {
-      const t = (Number(val('nj_base')) || 0) + (Number(val('nj_urg')) || 0);
+      const t = (Number(val('nj_base')) || 0) + urgencyFeeValue('nj_urg');
       $('nj_total').textContent = '£' + t.toLocaleString('en-GB', { maximumFractionDigits: 2 });
     }
     $('nj_deadline').onchange = setUrgencyFromDeadline;
-    $('nj_base').oninput = total;
-    $('nj_urg').oninput = total;
+    $('nj_base').oninput = () => { feeAuto = false; total(); };
+    $('nj_urg').addEventListener('change', total);
+    $('nj_urg_other').oninput = total;
     setUrgencyFromDeadline();
+
+    // Decay detection: trees and option, and the fee from the price list
+    // (Settings) plus travel, unless a fee has been typed (Trevor, 30 Nov 2026).
+    let feeAuto = false;
+    async function decayFee() {
+      const isDecay = val('nj_type') === 'decay_detection';
+      $('nj_decayBox').hidden = !isDecay;
+      if (!isDecay || (val('nj_base') && !feeAuto)) return;
+      try {
+        const p = await loadQuotePricing();
+        const tr = travelForPostcode(p, val('nj_pc'));
+        $('nj_base').value = decayBasePrice(p, val('nj_decayTrees'), val('nj_decayOpt')) + tr.cost;
+        feeAuto = true;
+        $('nj_feehint').textContent = 'From your decay detection prices' + (tr.cost ? ` (includes £${tr.cost} travel)` : '') + '.';
+        total();
+      } catch (e) { /* leave the fee for typing */ }
+    }
+    ['nj_type', 'nj_decayTrees', 'nj_decayOpt'].forEach(id => $(id).addEventListener('change', decayFee));
+    $('nj_decayTrees').addEventListener('input', decayFee);
 
     // ---- bill to ----
     function setBill(b) {
@@ -579,6 +622,7 @@
         $('nj_person').onchange = () => { $('nj_personNew').hidden = val('nj_person') !== '__new'; };
         // The firm's usual fee and billing fill in, if set.
         if (firm.default_fee != null && !val('nj_base')) { $('nj_base').value = firm.default_fee; total(); }
+        if (firm.po_number && !val('nj_po')) $('nj_po').value = firm.po_number;
         $('nj_feehint').textContent = firm.default_fee != null ? `${introducerLabel(firm)}'s usual fee.` : '';
         setBill(firm.default_bill_to === 'end_client' ? 'end_client' : 'introducer');
         return;
@@ -685,6 +729,7 @@
       pcTimer = setTimeout(async () => {
         const pc = val('nj_pc');
         if (pc.replace(/\s/g, '').length < 5) return;
+        decayFee();
         const g = await lookupPostcode(pc);
         if (g && !$('nj_paste').value) pin.set(g.lat, g.lng, 16);
       }, 500);
@@ -743,7 +788,8 @@
         const startAs = val('nj_dispatch') || 'red';
         const urgency_state = urgencyFromTier(deadline);
         const days = (URGENCY_TIERS[urgency_state] || {}).days || tierBy[deadline]?.days;
-        const base = val('nj_base'), urg = Number(val('nj_urg')) || 0;
+        const base = val('nj_base'), urg = urgencyFeeValue('nj_urg');
+        const isDecay = survey_type === 'decay_detection';
         const billingName = billTo === 'introducer'
           ? (person?.full_name ? `${person.full_name} (${firm.company_name || firm.full_name || ''})`.replace(' ()', '') : introducerLabel(firm))
           : (val('nj_endname') || directClient?.full_name || null);
@@ -782,6 +828,10 @@
           billing_contact_email: billingEmail,
           ...(billTo === 'end_client' && val('nj_billaddr') ? { billing_address: val('nj_billaddr') } : {}),
           survey_date: val('nj_date') || null,
+          requested_survey_date: val('nj_reqdate') || null,
+          not_before: val('nj_notbefore') || null,
+          po_number: val('nj_po') || null,
+          ...(isDecay ? { decay_tree_count: Math.max(1, parseInt(val('nj_decayTrees'), 10) || 1), decay_option: val('nj_decayOpt') } : {}),
           internal_notes: val('nj_notes') || null,
         };
         const instructed = val('nj_instructed');

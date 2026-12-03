@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THAC CRM — Quote Links</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/thac.css">
+<style>
+/* Quote links (Trevor, 28 Nov 2026): price a job here, send the customer a
+   link to the quote form with the price already worked out. The price holds
+   for Settings > "Quote links stay valid for" months. */
+.ql-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ql-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.ql-table td { padding: 11px 12px; border-bottom: 1px solid #edf2ee; vertical-align: top; }
+.ql-table tr:last-child td { border-bottom: none; }
+.ql-st { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 20px; white-space: nowrap; }
+.ql-st.new { background: #eef2f0; color: #4b5a52; }
+.ql-st.sent { background: #e0ecff; color: #1d4ed8; }
+.ql-st.opened { background: #fff4d6; color: #8a5a00; }
+.ql-st.accepted { background: #dcfce7; color: #166534; }
+.ql-st.dead { background: #f3f4f6; color: #9ca3af; }
+.ql-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ql-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.ql-grid .full { grid-column: 1 / -1; }
+.ql-prev { background: #f5f8f6; border: 1px solid #dfe7e2; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin-top: 4px; }
+.ql-prev table { width: 100%; border-collapse: collapse; }
+.ql-prev td { padding: 3px 0; }
+.ql-prev td:last-child { text-align: right; font-weight: 600; }
+.ql-link { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.ql-link input { flex: 1; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="app-layout" id="app"></div>
+
+<script src="js/supabase.js"></script>
+<script src="js/thac.js"></script>
+<script>
+requireAuth();
+
+// Where customers open a quote link (Railway serves the whole repo).
+const QUOTE_FORM_URL = 'https://thac-enquiry-form-production.up.railway.app/enquiry-form/';
+const LINK_TIERS = ['15days', '10days', '5days', '3days'];   // the public form's turnaround options
+const DECAY_MAX_TREES = 30;   // a link prices up to this many trees; more needs a set price
+// The survey types the public form offers.
+const LINK_TYPES = ['planning_stage1', 'planning_stage2', 'health_safety', 'insurer_mortgage', 'subsidence', 'nhbc', 'site_visit', 'decay_detection'];
+
+let links = [];
+let jobsByEnquiry = {};
+
+const gbp = v => v == null || v === '' ? '—' : '£' + Number(v).toLocaleString('en-GB', { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const linkUrl = id => `${QUOTE_FORM_URL}?quote=${id}`;
+
+function init() {
+  document.getElementById('app').innerHTML = `
+    ${renderSidebar('quotes')}
+    <div class="main-content">
+      <div class="topbar">
+        <div class="topbar-title">Quote Links</div>
+        <div style="margin-left:auto;"><button class="btn btn-primary" onclick="openNewLink()">${icon('plus', 14)}New quote link</button></div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="hint" style="margin:0 0 12px;">Price a job here and send the customer a link. The link opens the website quote form with their survey, site postcode and price already filled in; they pick a turnaround and fill in their details. The price is held until the link expires (Settings &gt; Quote links stay valid for). Travel is included in the price and never shown separately.</div>
+          <div id="qlList"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+    </div>`;
+  loadLinks();
+}
+
+async function loadLinks() {
+  try {
+    links = await dbGet('quote_links', { select: '*,enquiries(status,job_number)', order: 'created_at.desc', limit: 300 }) || [];
+    const enqIds = links.map(l => l.enquiry_id).filter(Boolean);
+    jobsByEnquiry = {};
+    if (enqIds.length) {
+      const jobs = await dbGet('jobs', { select: 'id,enquiry_id,reference', enquiry_id: `in.(${enqIds.join(',')})` }) || [];
+      jobs.forEach(j => { jobsByEnquiry[j.enquiry_id] = j; });
+    }
+    renderLinks();
+  } catch (e) {
+    document.getElementById('qlList').innerHTML = `<div class="empty-state"><h3>Could not load quote links</h3><p>${escapeHtml(e.message)}</p></div>`;
+  }
+}
+
+function linkStatus(l) {
+  if (l.cancelled_at) return ['dead', 'Cancelled'];
+  if (l.submitted_at) {
+    const s = l.enquiries?.status;
+    if (s === 'accepted') return ['accepted', 'Accepted'];
+    if (s === 'declined') return ['dead', 'Declined'];
+    return ['accepted', 'Submitted'];
+  }
+  if (new Date(l.expires_at) < new Date()) return ['dead', 'Expired'];
+  if (l.opened_at) return ['opened', 'Opened ' + timeAgo(l.opened_at)];
+  if (l.sent_at) return ['sent', 'Sent ' + timeAgo(l.sent_at)];
+  return ['new', 'Not sent yet'];
+}
+
+function linkWhat(l) {
+  if (l.survey_type === 'decay_detection') {
+    const opt = (DECAY_OPTIONS.find(o => o[0] === l.decay_option) || [, ''])[1];
+    return `${escapeHtml(getSurveyLabel(l.survey_type))}<div class="muted" style="font-size:12px;">${l.decay_tree_count || '?'} tree${l.decay_tree_count == 1 ? '' : 's'}${opt ? ' · ' + escapeHtml(opt) : ''}</div>`;
+  }
+  return `${escapeHtml(getSurveyLabel(l.survey_type))}<div class="muted" style="font-size:12px;">${escapeHtml(l.tree_count_band || '')} trees</div>`;
+}
+
+// The price for what the link was made for, at the standard turnaround.
+function linkPrice(l) {
+  const pr = l.prices || {}, std = Number(pr.surcharges?.['15days'] ?? 0);
+  let base = null;
+  if (pr.fixed != null) base = Number(pr.fixed);
+  else if (l.survey_type === 'decay_detection') base = pr.decay?.[l.decay_option || 'testing']?.[(l.decay_tree_count || 1) - 1] ?? null;
+  else base = pr.bands?.[l.tree_count_band] ?? null;
+  return base == null ? 'Custom' : gbp(base + std) + (pr.fixed != null ? ' <span class="muted" style="font-size:11px;">set</span>' : '');
+}
+
+function renderLinks() {
+  const el = document.getElementById('qlList');
+  if (!links.length) {
+    el.innerHTML = `<div class="empty-state"><h3>No quote links yet</h3><p>Use "New quote link" to price a job and send it to a customer.</p></div>`;
+    return;
+  }
+  el.innerHTML = `<div style="overflow-x:auto;"><table class="ql-table">
+    <thead><tr><th>Made</th><th>Customer</th><th>Survey</th><th>Site</th><th>Price (standard)</th><th>Status</th><th>Expires</th><th></th></tr></thead>
+    <tbody>${links.map(l => {
+      const [cls, label] = linkStatus(l);
+      const job = l.enquiry_id ? jobsByEnquiry[l.enquiry_id] : null;
+      const live = !l.cancelled_at && !l.submitted_at && new Date(l.expires_at) >= new Date();
+      return `<tr>
+        <td style="white-space:nowrap;">${formatDate(l.created_at)}</td>
+        <td>${escapeHtml(l.customer_name || l.customer_company || '—')}${l.customer_company && l.customer_name ? `<div class="muted" style="font-size:12px;">${escapeHtml(l.customer_company)}</div>` : ''}${l.customer_email ? `<div class="muted" style="font-size:12px;">${escapeHtml(l.customer_email)}</div>` : ''}</td>
+        <td>${linkWhat(l)}</td>
+        <td>${escapeHtml(l.site_postcode)}</td>
+        <td>${linkPrice(l)}</td>
+        <td><span class="ql-st ${cls}">${escapeHtml(label)}</span>${job ? `<div style="font-size:12px;margin-top:4px;"><a href="job-detail.html?id=${job.id}">${escapeHtml(job.reference || l.enquiries?.job_number || 'Open job')}</a></div>` : ''}</td>
+        <td style="white-space:nowrap;">${formatDate(l.expires_at)}</td>
+        <td><div class="ql-actions">${live ? `
+          <button class="btn btn-secondary btn-sm" onclick="copyLink('${l.id}')" title="Copy the link to paste into your own email">${icon('copy', 13)}Copy link</button>
+          <button class="btn btn-secondary btn-sm" onclick="sendLink('${l.id}')">${icon('mail', 13)}${l.sent_at ? 'Send again' : 'Email it'}</button>
+          <button class="btn btn-secondary btn-sm" onclick="cancelLink('${l.id}')" title="Stop the link working">${icon('xCircle', 13)}Cancel</button>` : ''}
+        </div></td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+async function copyLink(id) {
+  try { await navigator.clipboard.writeText(linkUrl(id)); showToast('Link copied'); }
+  catch (e) { prompt('Copy this link:', linkUrl(id)); }
+}
+
+async function cancelLink(id) {
+  if (!confirm('Cancel this quote link? The customer will see "no longer active" if they open it.')) return;
+  try {
+    await dbUpdate('quote_links', `id=eq.${id}`, { cancelled_at: new Date().toISOString() });
+    showToast('Link cancelled');
+    loadLinks();
+  } catch (e) { showToast('Error: ' + e.message, 'error'); }
+}
+
+async function sendLink(id) {
+  const l = links.find(x => x.id === id);
+  const to = prompt('Email the quote link to:', l?.customer_email || '');
+  if (to === null) return;
+  const email = to.trim();
+  if (badEmail(email) || !email) { showToast('Enter a valid email address', 'error'); return; }
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/send-quote-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${getAuthToken()}` },
+      body: JSON.stringify({ quote_link_id: id, to: email }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || 'Could not send');
+    showToast('Quote link emailed to ' + email);
+    loadLinks();
+  } catch (e) { showToast('Error: ' + e.message, 'error'); }
+}
+
+// ============================================================
+// NEW QUOTE LINK
+// ============================================================
+async function openNewLink() {
+  let p;
+  try { p = await loadQuotePricing(true); }
+  catch (e) { showToast('Could not load prices: ' + e.message, 'error'); return; }
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay'; ov.id = 'qlModal';
+  ov.innerHTML = `<div class="modal" style="max-width:620px;">
+    <div class="modal-title">New quote link</div>
+    <div class="modal-sub">Prices come from Settings, with travel for the postcode added in. Set your own price if this one is different.</div>
+    <div class="ql-grid">
+      <div class="form-group full"><label>Survey</label>
+        <select class="form-control" id="ql_type" onchange="qlTypeChanged()">
+          ${LINK_TYPES.map(t => `<option value="${t}">${escapeHtml(getSurveyLabel(t))}</option>`).join('')}
+        </select></div>
+      <div class="form-group" id="ql_bandBox"><label>Number of trees</label>
+        <select class="form-control" id="ql_band" onchange="qlPreview()">
+          ${TREE_BANDS.map(b => `<option value="${b}">${b} trees</option>`).join('')}
+        </select><div class="hint">The customer can change this on the form unless you set your own price.</div></div>
+      <div class="form-group" id="ql_treesBox" hidden><label>Trees to test</label>
+        <input class="form-control" id="ql_trees" type="number" min="1" max="${DECAY_MAX_TREES}" step="1" value="1" oninput="qlPreview()"></div>
+      <div class="form-group" id="ql_optBox" hidden><label>What they want</label>
+        <select class="form-control" id="ql_opt" onchange="qlPreview()">
+          ${DECAY_OPTIONS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join('')}
+        </select></div>
+      <div class="form-group"><label>Site postcode</label>
+        <input class="form-control" id="ql_pc" style="text-transform:uppercase" autocomplete="off" oninput="qlPreview()" placeholder="e.g. GL52 4AB"></div>
+      <div class="form-group"><label>Customer name</label><input class="form-control" id="ql_name" autocomplete="off"></div>
+      <div class="form-group"><label>Customer email</label><input class="form-control" id="ql_email" autocomplete="off"></div>
+      <div class="form-group"><label>Company</label><input class="form-control" id="ql_company" autocomplete="off" placeholder="Optional"></div>
+      <div class="form-group"><label>Your own price (£, excl VAT)</label>
+        <input class="form-control" id="ql_override" type="number" min="0" step="0.01" placeholder="Leave blank to use Settings" oninput="qlPreview()">
+        <div class="hint">Includes travel. Urgency fees are added on top. Locks the tree count.</div></div>
+      <div class="form-group full"><label>Note to the customer</label>
+        <textarea class="form-control" id="ql_note" rows="2" placeholder="Optional, shown above their prices"></textarea></div>
+    </div>
+    <div class="ql-prev" id="ql_prev"></div>
+    <div id="ql_done"></div>
+    <div class="modal-footer" id="ql_footer">
+      <button class="btn btn-secondary" style="flex:1;justify-content:center;" onclick="document.getElementById('qlModal').remove()">Cancel</button>
+      <button class="btn btn-primary" id="ql_save" style="flex:2;justify-content:center;" onclick="createLink()">Create link</button>
+    </div>
+  </div>`;
+  ov.addEventListener('mousedown', ev => { if (ev.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+  ov.style.display = 'flex';
+  qlTypeChanged();
+}
+
+function qlTypeChanged() {
+  const decay = document.getElementById('ql_type').value === 'decay_detection';
+  document.getElementById('ql_bandBox').hidden = decay;
+  document.getElementById('ql_treesBox').hidden = !decay;
+  document.getElementById('ql_optBox').hidden = !decay;
+  qlPreview();
+}
+
+// Everything the link will hold, from the form and Settings.
+async function qlBuild() {
+  const p = await loadQuotePricing();
+  const type = document.getElementById('ql_type').value;
+  const decay = type === 'decay_detection';
+  const pc = document.getElementById('ql_pc').value.trim().toUpperCase();
+  const overrideRaw = document.getElementById('ql_override').value;
+  const override = overrideRaw === '' ? null : Number(overrideRaw);
+  const travel = travelForPostcode(p, pc);
+  const surcharges = {};
+  p.tiers.filter(t => t.available && LINK_TIERS.includes(t.tier)).forEach(t => { surcharges[t.tier] = t.surcharge; });
+  const trees = Math.max(1, parseInt(document.getElementById('ql_trees').value, 10) || 1);
+  const opt = document.getElementById('ql_opt').value;
+  const band = document.getElementById('ql_band').value;
+  const prices = { surcharges };
+  if (override != null && !isNaN(override)) prices.fixed = override;
+  else if (decay) {
+    prices.decay = {};
+    DECAY_OPTIONS.forEach(([o]) => {
+      prices.decay[o] = Array.from({ length: DECAY_MAX_TREES }, (_, i) => Math.round((decayBasePrice(p, i + 1, o) + travel.cost) * 100) / 100);
+    });
+  } else {
+    prices.bands = {};
+    TREE_BANDS.forEach(b => {
+      const base = surveyBasePrice(p, type, b);
+      if (base != null) prices.bands[b] = base + travel.cost;
+    });
+  }
+  const base = prices.fixed != null ? prices.fixed
+    : decay ? prices.decay[opt][trees - 1]
+    : prices.bands[band] ?? null;
+  return { p, type, decay, pc, override: prices.fixed ?? null, travel, prices, trees, opt, band, base };
+}
+
+async function qlPreview() {
+  const el = document.getElementById('ql_prev');
+  if (!el) return;
+  const b = await qlBuild();
+  const lines = [];
+  if (b.decay && b.trees > DECAY_MAX_TREES && b.override == null) lines.push(`<div style="color:#b45309;">A link can price up to ${DECAY_MAX_TREES} trees. Set your own price for more.</div>`);
+  if (b.pc.length >= 5 && !b.travel.covered) lines.push(`<div style="color:#b45309;">${escapeHtml(b.pc)} isn't in the Travel Cost Areas list, so no travel is included. Set your own price if there should be.</div>`);
+  if (b.base == null) {
+    lines.push('<div class="muted">No price for this yet: survey hours not set in Settings, or pick another band. Set your own price instead.</div>');
+  } else {
+    const tiers = LINK_TIERS.filter(t => t in b.prices.surcharges);
+    lines.push(`<div style="font-weight:600;margin-bottom:6px;">The customer will see (excl VAT)${b.travel.cost && b.override == null ? `, including ${gbp(b.travel.cost)} travel` : ''}:</div>
+      <table>${tiers.map(t => `<tr><td>${escapeHtml(getDeadlineLabel(t))}</td><td>${gbp(b.base + b.prices.surcharges[t])}</td></tr>`).join('')}</table>`);
+  }
+  el.innerHTML = lines.join('');
+}
+
+async function createLink() {
+  const b = await qlBuild();
+  const name = document.getElementById('ql_name').value.trim() || null;
+  const email = document.getElementById('ql_email').value.trim() || null;
+  if (!b.pc || b.pc.replace(/\s+/g, '').length < 5) { showToast('Enter the site postcode', 'error'); return; }
+  if (email && badEmail(email)) { showToast(`"${email}" does not look like an email address`, 'error'); return; }
+  if (b.base == null) { showToast('No price yet: set your own price', 'error'); return; }
+  if (!('15days' in b.prices.surcharges)) { showToast('The standard turnaround is switched off in Settings', 'error'); return; }
+  const expires = new Date();
+  expires.setMonth(expires.getMonth() + (b.p.validMonths || 12));
+  const row = {
+    created_by: getUser()?.id || null,
+    survey_type: b.type,
+    tree_count_band: b.decay ? null : b.band,
+    decay_tree_count: b.decay ? b.trees : null,
+    decay_option: b.decay ? b.opt : null,
+    site_postcode: b.pc,
+    customer_name: name,
+    customer_email: email,
+    customer_company: document.getElementById('ql_company').value.trim() || null,
+    note: document.getElementById('ql_note').value.trim() || null,
+    prices: b.prices,
+    travel_cost: b.override != null ? null : b.travel.cost,
+    price_override: b.override,
+    expires_at: expires.toISOString(),
+  };
+  const btn = document.getElementById('ql_save'); btn.disabled = true; btn.textContent = 'Creating...';
+  try {
+    const [link] = await dbInsert('quote_links', row);
+    document.getElementById('ql_footer').innerHTML = `
+      <button class="btn btn-secondary" style="flex:1;justify-content:center;" onclick="document.getElementById('qlModal').remove()">Close</button>
+      ${email ? `<button class="btn btn-primary" style="flex:2;justify-content:center;" onclick="document.getElementById('qlModal').remove(); sendLink('${link.id}')">${icon('mail', 14)}Email it to ${escapeHtml(email)}</button>` : ''}`;
+    document.getElementById('ql_done').innerHTML = `<div class="ql-link"><input class="form-control" readonly value="${linkUrl(link.id)}" onclick="this.select()">
+      <button class="btn btn-secondary btn-sm" onclick="copyLink('${link.id}')">${icon('copy', 13)}Copy</button></div>
+      <div class="hint" style="margin-top:6px;">Link made. Valid until ${formatDate(link.expires_at)}.</div>`;
+    showToast('Quote link made');
+    loadLinks();
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error');
+    btn.disabled = false; btn.textContent = 'Create link';
+  }
+}
+
+init();
+</script>
+</body>
+</html>

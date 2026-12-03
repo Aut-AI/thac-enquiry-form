@@ -28,6 +28,7 @@ const SURVEY_LABELS: Record<string, string> = {
   nhbc: 'Foundation Depths (NHBC)',
   site_visit: 'Site Visit & Advice',
   resistograph: 'Resistograph Testing',
+  decay_detection: 'Decay Detection (Resistograph)',
   bs_survey: 'BS Survey',
   supervision: 'Site Supervision',
   lscp: 'Landscaping Plans',
@@ -70,15 +71,21 @@ export default function JobListScreen() {
     setSurveyorId(sid);
     setPayCtx(await loadPayContext(sid));
 
+    const FIELDS = 'id,reference,survey_type,site_postcode,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,claimed_at,tree_count_band,urgency_surcharge,deadline_tier,allocated_surveyor_id,allocation_rejected_at,surveyor_id,not_before,enquiries(tree_count_band)';
     let query = supabase
       .from('jobs')
-      .select('id,reference,survey_type,site_postcode,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,claimed_at,tree_count_band,urgency_surcharge,deadline_tier,enquiries(tree_count_band)')
+      .select(FIELDS)
       .order('sla_deadline', { ascending: true });
 
     if (filter === 'available') {
       query = query.eq('dispatch_state', 'red');
     } else if (sid) {
-      query = query.eq('surveyor_id', sid).in('dispatch_state', ['waiting_for_plans', 'orange', 'yellow']);
+      // My Jobs = jobs I have accepted, plus jobs the office has allocated to me
+      // that I still need to accept. Allocated jobs used to show only under
+      // Available, and only inside my coverage area (Trevor, 2 Dec 2026).
+      query = query
+        .or(`surveyor_id.eq.${sid},and(allocated_surveyor_id.eq.${sid},surveyor_id.is.null,allocation_rejected_at.is.null)`)
+        .in('dispatch_state', ['waiting_for_plans', 'red', 'orange', 'yellow']);
     }
 
     const { data, error } = await query;
@@ -91,7 +98,9 @@ export default function JobListScreen() {
       // For available tab, filter by surveyor's coverage area
       if (filter === 'available' && sid) {
         const serviceOutcodes = await fetchServiceOutcodes(sid);
-        filtered = filtered.filter(job => {
+        filtered = filtered.filter((job: any) => {
+          // A job allocated to me is always listed (even outside my area).
+          if (job.allocated_surveyor_id === sid && !job.allocation_rejected_at) return true;
           const jobOutcode = extractOutcode(job.site_postcode);
           return serviceOutcodes.has(jobOutcode);
         });
@@ -121,8 +130,13 @@ export default function JobListScreen() {
           </View>
           <Text style={s.type}>{SURVEY_LABELS[job.survey_type] || job.survey_type}{band ? ` · ${band} trees` : ''}</Text>
           <Text style={s.postcode}>{job.site_postcode || '—'}</Text>
-          {filter === 'mine' && MINE_NEXT_STEP[job.dispatch_state] ? (
+          {(job as any).allocated_surveyor_id === surveyorId && !(job as any).surveyor_id && !(job as any).allocation_rejected_at ? (
+            <Text style={[s.nextStep, { color: '#b45309', fontWeight: '700' }]}>Allocated to you: open it to accept or decline</Text>
+          ) : filter === 'mine' && MINE_NEXT_STEP[job.dispatch_state] ? (
             <Text style={s.nextStep}>{MINE_NEXT_STEP[job.dispatch_state]}</Text>
+          ) : null}
+          {(job as any).not_before ? (
+            <Text style={[s.nextStep, { color: '#b91c1c' }]}>Not before {new Date((job as any).not_before).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
           ) : null}
           {daysLeft !== null && (
             <Text style={[s.sla, { color: daysLeft < 2 ? '#dc2626' : daysLeft < 4 ? '#ea580c' : '#6b7280' }]}>

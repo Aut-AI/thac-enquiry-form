@@ -137,6 +137,9 @@
     <a href="#uc13">Find jobs in the list</a>
     <a href="#uc14">Manage surveyors</a>
     <a href="#uc15">Manage CRM users</a>
+    <a href="#uc21">Send a quote link</a>
+    <a href="#uc22">Not before and decay detection</a>
+    <a href="#uc23">Surveyor logins and duplicates</a>
     <div class="grp">Surveyor app</div>
     <a href="#uc16">Register</a>
     <a href="#uc17">Claim a job</a>
@@ -351,9 +354,9 @@
       <p class="uc-purpose">Trevor's two jobs on every live job. The database matters most: nothing can happen until it goes to the surveyor.</p>
       <ol class="steps">
         <li>On a new job, look at <b>Database</b> in the Progress card.
-          <div class="expect">Expect: "Database to create", in amber, with a hint saying to do it first. The dashboard counts it under Database to create, and under <b>Database needed, surveyor waiting</b> once a surveyor has claimed it.</div></li>
-        <li>Once it's made, set Database to <b>Created: digital plan</b> or <b>Created: JPEG, awaiting digital plan</b>. The same dropdown is in the Jobs list and the dashboard table.
-          <div class="expect">Expect: the date is stamped. JPEG stays amber and is counted under <b>Awaiting digital plan</b> until switched to Digital plan. A JPEG database still counts as created for a waiting surveyor.</div></li>
+          <div class="expect">Expect: Database "To do", in amber, with a hint saying to do it first. The dashboard counts it under Database to do, and under <b>Database needed, surveyor waiting</b> once a surveyor has claimed it.</div></li>
+        <li>Once it's made, set Database to <b>Done with JPEG</b> or <b>Done with JPEG and DXF</b>, or <b>N/A</b> if the job needs no database. The same dropdown is in the Jobs list and the dashboard table.
+          <div class="expect">Expect: the date is stamped and the database no longer counts as a to-do. Only "To do" is amber (Trevor, 2 Dec 2026: no more "awaiting digital plan" step).</div></li>
         <li>Click <b>Report to draft</b> when you've drafted the report.
           <div class="expect">Expect: it turns to "Report drafted" with the date. Clicking again asks before unticking.</div></li>
       </ol>
@@ -421,7 +424,7 @@
       <ol class="steps">
         <li>Use the stage tabs: Go-ahead, Plans, Unallocated, Allocated, Survey Done, Data Received, Awaiting Client, Complete.
           <div class="expect">Expect: each tab shows a count. All shows everything except completed jobs.</div></li>
-        <li>Open <b>Filters</b>: urgency, To do (Database to create, Awaiting digital plan, Report to draft), surveyor and introducer.
+        <li>Open <b>Filters</b>: urgency, To do (Database to do, Report to draft), surveyor and introducer.
           <div class="expect">Expect: each active filter shows as a chip you can clear with ×. Dashboard counts link straight to the matching filtered list.</div></li>
         <li>Click a column header to sort, and Shift-click more headers to sort by several, e.g. surveyor, then survey date.
           <div class="expect">Expect: small 1, 2, 3 badges on the sorted headers, like Excel's "sort by, then by".</div></li>
@@ -448,6 +451,47 @@
           <div class="expect">Expect: they get an email invite to set their own password.</div></li>
         <li>Use Disable / Enable or Remove Access on an existing account.
           <div class="expect">Expect: you can't disable, demote or delete your own account.</div></li>
+      </ol>
+    </div>
+
+    <div class="uc" id="uc21">
+      <div class="uc-head"><span class="uc-title">Send a quote link</span><span class="uc-where">quotes.html, website form ?quote=</span></div>
+      <p class="uc-purpose">Price a job in the office and send the customer a link to the website form with the price held for 12 months (Trevor, 28 and 30 Nov 2026).</p>
+      <ol class="steps">
+        <li>Quote Links &gt; <b>New quote link</b>. Pick the survey, tree band (or trees and option for decay detection), postcode and customer. Optionally set your own price.
+          <div class="expect">Expect: a preview of the prices per turnaround, with travel for the postcode included (never itemised). A warning if the postcode isn't in Travel Cost Areas.</div></li>
+        <li>Create, then <b>Copy link</b> or <b>Email it</b>.
+          <div class="expect">Expect: the list shows Sent, then Opened when the customer opens it.</div></li>
+        <li>Open the link as the customer.
+          <div class="expect">Expect: the form opens on the quote step with the banner "These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name and email are filled in.</div></li>
+        <li>Submit.
+          <div class="expect">Expect: the price is worked out again by the server from the link, the link shows Submitted with the job reference, and the normal quote email goes out. Opening the link again says it has already been accepted. A cancelled link says "no longer active"; an expired one gives the date it expired.</div></li>
+      </ol>
+    </div>
+
+    <div class="uc" id="uc22">
+      <div class="uc-head"><span class="uc-title">Not before dates and decay detection</span><span class="uc-where">New job, job page, Settings</span></div>
+      <ol class="steps">
+        <li>On New job or Edit job details, set <b>Not before</b> to a date a month away.
+          <div class="expect">Expect: the job is on the office map and lists, but surveyors don't see it (app or alert emails) until Settings' "Show Not before jobs" days before that date (default 14). The app shows a "Not before" warning on the job.</div></li>
+        <li>Set <b>Requested survey date</b> and <b>PO number</b>.
+          <div class="expect">Expect: both show under Survey &amp; Site. A firm's PO number (client page) fills in on its new jobs.</div></li>
+        <li>New job with type <b>Decay Detection</b>, 3 trees, full report.
+          <div class="expect">Expect: the fee fills in from Settings &gt; Decay Detection Prices plus travel (first tree + 2 extra, + report first + 2 extra). Only surveyors ticked "Does decay detection" see or are alerted to it.</div></li>
+        <li>On the website form, pick Decay Detection.
+          <div class="expect">Expect: a "how many trees" box and the three options instead of tree bands; prices per turnaround.</div></li>
+      </ol>
+    </div>
+
+    <div class="uc" id="uc23">
+      <div class="uc-head"><span class="uc-title">Surveyor logins and duplicate records</span><span class="uc-where">surveyor-detail.html</span></div>
+      <ol class="steps">
+        <li>On a surveyor with no login, fill in <b>Create login</b> (email + password, 8+ characters).
+          <div class="expect">Expect: they can sign in to the app straight away with no email to confirm.</div></li>
+        <li>Use <b>Set new password</b> or <b>Change login email</b> on one that has a login.
+          <div class="expect">Expect: the new details work in the app at once.</div></li>
+        <li>For someone with two records, open the one to keep and use <b>Merge another record into this one</b>.
+          <div class="expect">Expect: jobs, history and coverage move across; the other record is deleted, and its login too if both had one.</div></li>
       </ol>
     </div>
 
@@ -524,7 +568,7 @@
           <tr><td>Quote accepted</td><td>Customer</td><td>Confirm your quote details (link to confirm-quote)</td></tr>
           <tr><td>Quote declined</td><td>Trevor</td><td>Quote declined, with the reason</td></tr>
           <tr><td>Office adds a job on the map</td><td>Trevor</td><td>New job on map: database to create</td></tr>
-          <tr><td>Surveyor claims or accepts</td><td>Trevor</td><td>Job allocated: create the database now (or send it, if ready), with digital / JPEG status</td></tr>
+          <tr><td>Surveyor claims or accepts</td><td>Trevor</td><td>Job allocated: create the database now (or send it, if ready), with JPEG / JPEG and DXF status</td></tr>
           <tr><td>Surveyor hands back, or office unassigns</td><td>Trevor</td><td>Job back on map, with the reason</td></tr>
           <tr><td>Surveyor taps Data Sent</td><td>Trevor</td><td>Survey data received: report to complete</td></tr>
           <tr><td>Surveyor registers / is approved</td><td>Trevor / surveyor</td><td>New registration / you're approved</td></tr>

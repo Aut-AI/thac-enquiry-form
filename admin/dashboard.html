@@ -15,7 +15,8 @@
 <script>
 requireAuth();
 
-let sort = { key: 'urgency', dir: 'asc' };
+// Soonest SLA deadline first (Trevor, 2 Dec 2026: date instructed + the days allowed)
+let sort = { key: 'sla', dir: 'asc' };
 let dashJobs = [];
 let introducerById = {};
 
@@ -103,9 +104,7 @@ async function init() {
               <div class="stat-row" onclick="window.location.href='jobs.html?dispatch=orange&reports=db_todo'">
                 <span class="stat-row-label">${icon('alertTriangle', 12)}Database needed, surveyor waiting</span><span class="stat-row-count" id="statDbWaiting">—</span></div>
               <div class="stat-row" onclick="window.location.href='jobs.html?reports=db_todo'">
-                <span class="stat-row-label">${icon('clock', 12)}Database to create</span><span class="stat-row-count" id="statDbTodo">—</span></div>
-              <div class="stat-row" onclick="window.location.href='jobs.html?reports=db_jpeg'">
-                <span class="stat-row-label">${icon('clock', 12)}Awaiting digital plan</span><span class="stat-row-count" id="statDbJpeg">—</span></div>
+                <span class="stat-row-label">${icon('clock', 12)}Database to do</span><span class="stat-row-count" id="statDbTodo">—</span></div>
               <div class="stat-row" onclick="window.location.href='jobs.html?reports=report_todo'">
                 <span class="stat-row-label">${icon('clock', 12)}Report to draft</span><span class="stat-row-count" id="statReportTodo">—</span></div>
             </div>
@@ -183,7 +182,6 @@ async function loadStats() {
     const live = j => !['pending_approval', 'waiting_for_plans'].includes(j.dispatch_state);   // waiting_for_plans: legacy stage
     set('statDbWaiting',  n(j => j.dispatch_state === 'orange' && !j.axi_prepared));
     set('statDbTodo',     n(j => live(j) && !j.axi_prepared));
-    set('statDbJpeg',     n(j => live(j) && j.axi_prepared && j.database_plan === 'jpeg'));
     set('statReportTodo', n(j => live(j) && !j.report_drafted));
 
     const today = new Date().toISOString().slice(0, 10);
@@ -269,7 +267,7 @@ function slaCountdown(dateStr) {
 async function loadUrgencyDashboard() {
   try {
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,agreed_amount,sla_deadline,surveyor_id,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding',
+      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,agreed_amount,sla_deadline,surveyor_id,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before',
       'is_archived': 'not.eq.true',
       'order': 'created_at.desc',
       'limit': 500
@@ -287,7 +285,9 @@ async function loadUrgencyDashboard() {
 
     introducerById = {};
     (await loadIntroducers()).forEach(i => { introducerById[i.id] = i; });
-    dashJobs = jobs;
+    // Pending (quote not accepted yet) and archived jobs are hidden here
+    // (Trevor, 2 Dec 2026); they are on the Jobs page under their own tabs.
+    dashJobs = jobs.filter(j => !['pending_approval', 'archived'].includes(j.dispatch_state));
     renderUrgencyTable();
   } catch (e) {
     document.getElementById('urgencyDashboard').innerHTML = `<div class="empty-state"><p>Error loading jobs: ${e.message}</p></div>`;
@@ -340,7 +340,7 @@ function setSort(key, ev) {
 
 function renderUrgencyTable() {
   {
-    // Default view is red → orange → yellow → grey → green; any column header re-sorts it
+    // Default view: soonest SLA deadline first; any column header re-sorts it
     const jobs = sortRows(dashJobs, sort, {
       ref:      j => j.reference,
       introducer: j => introducerLabel(introducerById[j.introducer_client_id]),
@@ -351,7 +351,7 @@ function renderUrgencyTable() {
       value:    j => j.agreed_amount == null ? null : Number(j.agreed_amount),
       dispatch: j => DISPATCH_ORDER[j.dispatch_state] ?? 99,
       urgency:  j => URGENCY_ORDER[j.urgency_state] ?? 99,
-      database: j => ({ '': 0, jpeg: 1, created: 2, digital: 3 })[databaseValue(j)],
+      database: j => ({ '': 0, na: 1, jpeg: 2, created: 3, jpeg_dxf: 4 })[databaseValue(j)],
       drafted:  j => j.report_drafted ? 1 : 0,
     });
 
@@ -366,7 +366,7 @@ function renderUrgencyTable() {
         <td>${j.introducer_client_id ? escapeHtml(introducerLabel(introducerById[j.introducer_client_id])) : '<span class="muted">Direct</span>'}</td>
         <td class="addr-cell" title="${escapeHtml(siteAddress(j))}">${siteAddress(j) ? escapeHtml(siteAddress(j)) : '<span class="muted">—</span>'}</td>
         <td>${j.site_postcode || '—'}</td>
-        <td>${slaCountdown(j.sla_deadline)}</td>
+        <td>${j.sla_deadline ? `<div>${formatDate(j.sla_deadline)}</div>` : ''}<div style="font-size:12px;">${slaCountdown(j.sla_deadline)}</div>${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
         <td>${j.agreed_amount ? '£' + Number(j.agreed_amount).toLocaleString() : '—'}</td>
         <td>${dispatchBadge(j.dispatch_state, j)}</td>
         <td>${urgencyColorBadge(j.urgency_state)}</td>

@@ -180,6 +180,7 @@ const SURVEY_TYPE_LABELS = {
   nhbc:             'Foundation Depths (NHBC)',
   site_visit:       'Site Visit & Advice',
   resistograph:     'Resistograph Testing',
+  decay_detection:  'Decay Detection (Resistograph)',
 };
 
 function getSurveyLabel(type) {
@@ -326,7 +327,7 @@ const STATUS_HELP = {
     next: 'Press Plans Received on the job page.' },
   red: { label: 'Unallocated (red pin)',
     before: 'The customer accepted the quote, or you added the job. It went straight onto the map.',
-    next: 'Create the database (urgent jobs first), noting digital plan or JPEG, and draft the report. A surveyor in range claims it in the app, or you allocate it.' },
+    next: 'Create the database (urgent jobs first), set Database to what you made it with (JPEG, or JPEG and DXF; N/A if none is needed), and draft the report. A surveyor in range claims it in the app, or you allocate it.' },
   orange: { label: 'Allocated (green pin)',
     before: 'A surveyor claimed it (or accepted an allocation) and agreed to the NDA. You were emailed to get the database to them.',
     next: 'Send the database to the surveyor. They visit the site and tap Survey Done. Unassign Surveyor puts it back on the map.' },
@@ -357,23 +358,32 @@ function statusHelpAttr(state) {
   return STATUS_HELP[state] ? ` data-status="${state}" tabindex="0"` : '';
 }
 
-// Database status (Trevor, 19 Oct 2026): once created, was it built from the
-// digital plan, or from a JPEG while the digital plan is still awaited?
-// One value per job: '' to create, 'digital', 'jpeg', or 'created' for
-// databases ticked before this existed (plan not recorded).
+// Database status. Trevor's options (2 Dec 2026), so others reading the CRM
+// can tell what was done: To do (default) / N/A (SVAs need no database) /
+// Done with JPEG (a digital plan isn't always needed) / Done with JPEG and DXF
+// (Planning and BCs). Stored as '' (axi_prepared false), 'na', 'jpeg',
+// 'jpeg_dxf'; 'created' = ticked before any of this (plan not recorded).
+// Only "To do" is outstanding.
 const DATABASE_OPTIONS = [
-  ['',        'Database to create'],
-  ['digital', 'Created: digital plan'],
-  ['jpeg',    'Created: JPEG, awaiting digital plan'],
+  ['',         'To do'],
+  ['na',       'N/A (no database needed)'],
+  ['jpeg',     'Done with JPEG'],
+  ['jpeg_dxf', 'Done with JPEG and DXF'],
 ];
 
 function databaseValue(j) {
-  return !j.axi_prepared ? '' : (j.database_plan || 'created');
+  if (!j.axi_prepared) return '';
+  return j.database_plan === 'digital' ? 'jpeg_dxf' : (j.database_plan || 'created');
 }
 
 function databaseLabel(j) {
   const v = databaseValue(j);
-  return v === 'created' ? 'Database created' : DATABASE_OPTIONS.find(o => o[0] === v)[1];
+  return v === 'created' ? 'Done' : DATABASE_OPTIONS.find(o => o[0] === v)?.[1] || 'Done';
+}
+
+// True when the database is still to be made.
+function databaseTodo(j) {
+  return databaseValue(j) === '';
 }
 
 // The columns to save for a new database value, given the job as it is now.
@@ -389,9 +399,9 @@ function databaseUpdates(j, value) {
 // Compact dropdown for tables. `handler(jobId, selectEl)` saves it.
 function databaseSelect(j, handler) {
   const v = databaseValue(j);
-  const opts = [['', 'To create'], ['digital', 'Digital plan'], ['jpeg', 'JPEG, awaiting digital'],
-    ...(v === 'created' ? [['created', 'Created (plan not set)']] : [])];
-  const todo = v === '' || v === 'jpeg';
+  const opts = [['', 'To do'], ['na', 'N/A'], ['jpeg', 'Done with JPEG'], ['jpeg_dxf', 'Done with JPEG and DXF'],
+    ...(v === 'created' ? [['created', 'Done']] : [])];
+  const todo = v === '';
   return `<select class="db-select${todo ? ' todo' : ''}" title="${escapeHtml(databaseLabel(j))}" onclick="event.stopPropagation()"
     onchange="${handler}('${j.id}', this)">${opts.map(([k, l]) =>
       `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -528,6 +538,9 @@ function renderSidebar(activePage) {
         ${reportsUnlocked() ? `<a href="reports.html" class="nav-item ${activePage === 'reports' ? 'active' : ''}" data-page="reports">
           <span class="nav-icon">${icon('chartBar', 16)}</span> Reports
         </a>` : ''}
+        <a href="quotes.html" class="nav-item ${activePage === 'quotes' ? 'active' : ''}" data-page="quotes">
+          <span class="nav-icon">${icon('receipt', 16)}</span> Quote Links
+        </a>
         <a href="clients.html" class="nav-item ${activePage === 'clients' ? 'active' : ''}" data-page="clients">
           <span class="nav-icon">${icon('users', 16)}</span> Clients
         </a>
@@ -801,7 +814,7 @@ async function loadIntroducers() {
   let rows;
   try {
     rows = await dbGet('clients', {
-      'select': 'id,client_type,full_name,company_name,email,phone,default_fee,default_bill_to,parent_client_id,is_archived',
+      'select': 'id,client_type,full_name,company_name,email,phone,default_fee,default_bill_to,parent_client_id,is_archived,po_number,invoice_email',
       'is_archived': 'not.is.true',
       'parent_client_id': 'is.null',
       'limit': '5000',
@@ -934,4 +947,108 @@ function nextSort(sort, key, firstDir = 'asc', addLevel = false) {
 function sortHint(sort) {
   const n = sortLevels(sort).length;
   return `<div class="sort-hint">${n > 1 ? `Sorted by ${n} columns. ` : ''}Tip: hold Shift and click more column headers to sort by several columns at once.</div>`;
+}
+
+
+// ============================================================
+// QUOTE PRICING (same maths as the public form, enquiry-form/index.html)
+// ============================================================
+// Survey: (report hours + on-site hours x tree band) x THAC hourly rate,
+// plus travel for the postcode area (travel_cost_areas mode), plus the
+// urgency fee for the deadline. Decay detection (Trevor, 30 Nov 2026):
+// travel + first tree + each extra tree; "readings" adds a fee per tree;
+// "report" adds the report fee for the first tree + each extra tree
+// (the report includes the readings). Travel is never shown to customers.
+
+const DECAY_OPTIONS = [
+  ['testing',  'Testing and verbal advice'],
+  ['readings', 'Testing, plus copies of the readings'],
+  ['report',   'Testing and a full report (includes the readings)'],
+];
+const TREE_BANDS = ['1-20', '21-40', '41-60', '61-80', '81-100'];
+
+let _quotePricing = null;
+async function loadQuotePricing(force) {
+  if (_quotePricing && !force) return _quotePricing;
+  const [ps, types, tiers, areas] = await Promise.all([
+    dbGet('pricing_settings', { select: '*', limit: 1 }),
+    dbGet('survey_types', { select: 'survey_type,hours_per_band,report_hours' }),
+    dbGet('deadline_surcharges', { select: 'tier,label,surcharge,is_available', order: 'surcharge.desc' }),
+    dbGet('travel_cost_areas', { select: 'area_code,travel_cost' }).catch(() => []),
+  ]);
+  const s = ps?.[0] || {};
+  _quotePricing = {
+    rate: Number(s.thac_hourly_rate) || 100,
+    coverageMode: s.coverage_mode || 'surveyor_coverage',
+    validMonths: Number(s.quote_valid_months) || 12,
+    notBeforeRevealDays: Number(s.not_before_reveal_days ?? 14),
+    decay: {
+      first: Number(s.decay_first_tree ?? 100), extra: Number(s.decay_extra_tree ?? 50),
+      readings: Number(s.decay_readings_per_tree ?? 50),
+      reportFirst: Number(s.decay_report_first ?? 200), reportExtra: Number(s.decay_report_extra ?? 50),
+    },
+    types: Object.fromEntries((types || []).map(t => [t.survey_type, { perBand: Number(t.hours_per_band) || 0, report: Number(t.report_hours) || 0 }])),
+    tiers: (tiers || []).filter(t => t.tier !== '1day').map(t => ({ tier: t.tier, label: t.label || getDeadlineLabel(t.tier), surcharge: Number(t.surcharge) || 0, available: t.is_available !== false })),
+    travel: Object.fromEntries((areas || []).map(a => [a.area_code, Number(a.travel_cost) || 0])),
+  };
+  return _quotePricing;
+}
+
+// Travel for a postcode: { cost, covered }. Outside travel_cost_areas mode there is no travel charge.
+function travelForPostcode(p, postcode) {
+  if (p.coverageMode !== 'travel_cost_areas') return { cost: 0, covered: true };
+  const out = (postcode || '').replace(/\s+/g, '').toUpperCase().slice(0, -3);
+  const area = (out.match(/^[A-Z]{1,2}/) || [])[0];
+  if (!area || !(area in p.travel)) return { cost: 0, covered: false };
+  return { cost: p.travel[area], covered: true };
+}
+
+// Survey price before travel and urgency, or null (no hours set / 100+ trees).
+function surveyBasePrice(p, surveyType, band) {
+  const t = p.types[surveyType];
+  const idx = TREE_BANDS.indexOf(band) + 1;
+  if (!t || !idx) return null;
+  return Math.round((t.report + t.perBand * idx) * p.rate);
+}
+
+// Decay detection price before travel and urgency.
+function decayBasePrice(p, trees, option) {
+  const n = Math.max(1, Math.floor(Number(trees) || 0));
+  const d = p.decay;
+  let price = d.first + d.extra * (n - 1);
+  if (option === 'readings') price += d.readings * n;
+  if (option === 'report') price += d.reportFirst + d.reportExtra * (n - 1);
+  return Math.round(price * 100) / 100;
+}
+
+// Urgency fee as a dropdown of the Settings amounts (Trevor, 2 Dec 2026),
+// with "Other amount" for anything else. Read it with urgencyFeeValue(id).
+function urgencyFeeSelect(id, tiers, current) {
+  const cur = current == null || current === '' ? null : Number(current);
+  const known = tiers.some(t => t.surcharge === cur);
+  const seen = new Set();
+  const opts = [{ v: 0, l: '£0 (no urgency fee)' }, ...tiers.filter(t => t.surcharge > 0).map(t => ({ v: t.surcharge, l: `£${t.surcharge} (${t.label})` }))]
+    .filter(o => !seen.has(o.v) && seen.add(o.v));
+  const isOther = cur != null && !known && cur !== 0;
+  return `<select class="form-control" id="${id}" onchange="document.getElementById('${id}_other').hidden = this.value !== 'other'">
+      ${opts.map(o => `<option value="${o.v}" ${!isOther && cur === o.v ? 'selected' : ''}>${escapeHtml(o.l)}</option>`).join('')}
+      <option value="other" ${isOther ? 'selected' : ''}>Other amount…</option>
+    </select>
+    <input class="form-control" id="${id}_other" type="number" min="0" step="0.01" inputmode="decimal" placeholder="£" value="${isOther ? cur : ''}" ${isOther ? '' : 'hidden'} style="margin-top:6px;">`;
+}
+
+function urgencyFeeValue(id) {
+  const sel = document.getElementById(id);
+  if (!sel) return 0;
+  if (sel.value === 'other') return parseFloat(document.getElementById(id + '_other').value) || 0;
+  return Number(sel.value) || 0;
+}
+
+// Select the option for an amount (e.g. when the deadline changes).
+function setUrgencyFee(id, amount) {
+  const sel = document.getElementById(id);
+  if (!sel) return;
+  const hit = [...sel.options].find(o => o.value !== 'other' && Number(o.value) === Number(amount));
+  if (hit) { sel.value = hit.value; document.getElementById(id + '_other').hidden = true; }
+  else { sel.value = 'other'; const o = document.getElementById(id + '_other'); o.hidden = false; o.value = amount; }
 }

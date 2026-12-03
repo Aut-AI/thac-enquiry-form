@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DEADLINE_LABELS } from '../_shared/email-templates.ts'
+import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DEADLINE_LABELS, DECAY_LABELS } from '../_shared/email-templates.ts'
 
 serve(async (req) => {
   // Handle CORS preflight
@@ -20,7 +20,7 @@ serve(async (req) => {
     })
   }
 
-  const { enquiry_id, contact_email, contact_name, introducer_email, quoted_price, deadline_tier, survey_type, job_number, site_postcode, site_street, travel_cost, travel_note } = await req.json()
+  const { enquiry_id, contact_email, contact_name, introducer_email, quoted_price, deadline_tier, survey_type, job_number, site_postcode, site_street, travel_cost, travel_note, decay_tree_count, decay_option } = await req.json()
 
   if (!contact_email || !quoted_price) {
     return new Response(JSON.stringify({ error: 'Missing required fields' }), {
@@ -44,6 +44,8 @@ serve(async (req) => {
     ${detailBlock([
       detailRow('Reference', job_number || 'Pending'),
       detailRow('Survey Type', SURVEY_LABELS[survey_type] || survey_type || '—'),
+      survey_type === 'decay_detection' && decay_tree_count
+        ? detailRow('Trees to test', `${decay_tree_count} · ${DECAY_LABELS[decay_option] || 'Testing and verbal advice'}`) : '',
       site_street ? detailRow('Site Address', site_street) : '',
       detailRow('Site Postcode', site_postcode || '—'),
       detailRow('Deadline', DEADLINE_LABELS[deadline_tier] || deadline_tier || '—'),

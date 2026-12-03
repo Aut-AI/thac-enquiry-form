@@ -40,6 +40,12 @@ serve(async (req) => {
       return new Response('Already claimed — skipping', { status: 200 });
     }
 
+    // No surveyor on the job (stage set to Allocated by hand): nothing was
+    // claimed, so no "Job Allocated to Unassigned" email (TH 6834/6850, 2 Dec 2026).
+    if (!record.surveyor_id) {
+      return new Response('No surveyor on the job — skipping', { status: 200 });
+    }
+
     const surveyorName = await getSurveyorName(record.surveyor_id);
     // Trevor (19 Oct 2026): a claim is final, no approval -- and it's his cue
     // to get the database to the surveyor quickly.
@@ -80,8 +86,9 @@ serve(async (req) => {
         detailRow('Proposed Survey Date', surveyDate),
         detailRow('Surveyor Pay', `£${record.surveyor_pay_amount?.toFixed(2) ?? '—'}`),
         detailRow('Database', !record.axi_prepared ? '<span style="color:#c0392b;">To create</span>'
-          : record.database_plan === 'jpeg' ? '<span style="color:#c8773a;">Created from a JPEG, awaiting digital plan</span>'
-          : record.database_plan === 'digital' ? 'Created from the digital plan' : 'Created'),
+          : record.database_plan === 'na' ? 'Not needed'
+          : record.database_plan === 'jpeg' ? 'Done with JPEG'
+          : (record.database_plan === 'jpeg_dxf' || record.database_plan === 'digital') ? 'Done with JPEG and DXF' : 'Done'),
         detailRow('Report', record.report_drafted ? 'Drafted' : 'To draft'),
       ].join(''))}
 

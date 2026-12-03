@@ -221,7 +221,9 @@ async function init() {
     }
   } catch (e) {
     showError(e.message === 'Not found'
-      ? 'Quote not found. Please contact us directly.'
+      // Usually the job was deleted or re-entered in the office, so this
+      // quote was replaced (TH 6874, 2 Dec 2026).
+      ? 'This quote is no longer active. It may have been replaced by a newer one. Please email us at hello@heapsarboriculture.co.uk and we\'ll sort it out.'
       : 'Something went wrong. Please contact us directly.');
   }
 }

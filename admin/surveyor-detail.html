@@ -50,7 +50,7 @@ async function init() {
 async function loadSurveyor() {
   try {
     const [sData, jData, oData, ovData] = await Promise.all([
-      dbGet('surveyors', { 'id': `eq.${surveyorId}`, 'limit': 1, 'select': 'id,user_id,hourly_rate,home_postcode,home_lat,home_lng,radius_miles,pi_policy_number,pi_expiry_date,pi_certificate_path,pl_policy_number,pl_expiry_date,pl_certificate_path,dbs_number,dbs_expiry_date,dbs_certificate_path,qualifications,pi_cover_amount,pl_cover_amount,profile_submitted_at,first_pick,is_paused,created_at,full_name,email,phone,notes,is_active,status' }),
+      dbGet('surveyors', { 'id': `eq.${surveyorId}`, 'limit': 1, 'select': 'id,user_id,hourly_rate,home_postcode,home_lat,home_lng,radius_miles,pi_policy_number,pi_expiry_date,pi_certificate_path,pl_policy_number,pl_expiry_date,pl_certificate_path,dbs_number,dbs_expiry_date,dbs_certificate_path,qualifications,pi_cover_amount,pl_cover_amount,profile_submitted_at,first_pick,does_decay_detection,is_paused,created_at,full_name,email,phone,notes,is_active,status' }),
       dbGet('jobs', {
         'surveyor_id': `eq.${surveyorId}`,
         'select': 'id,reference,survey_type,urgency_state,dispatch_state,survey_date,agreed_amount,surveyor_pay_amount',
@@ -314,6 +314,7 @@ function renderView() {
           <div style="display:flex;flex-direction:column;gap:8px;">
             <button class="btn btn-secondary w-100" style="justify-content:center;" onclick="renderEdit()">${icon('pencil', 14)}Edit Details</button>
             ${surveyor.status === 'active' ? `<button class="btn ${surveyor.first_pick ? 'btn-primary' : 'btn-secondary'} w-100" style="justify-content:center;" onclick="toggleFirstPick()" title="First pick surveyors get new jobs in their area to themselves for the First Pick Window (Settings) before anyone else sees them">${icon('checkCircle', 14)}${surveyor.first_pick ? 'First pick: ON (click to remove)' : 'Make first pick'}</button>` : ''}
+            <button class="btn ${surveyor.does_decay_detection ? 'btn-primary' : 'btn-secondary'} w-100" style="justify-content:center;" onclick="toggleDecayDetection()" title="Only surveyors with this on see decay detection (Resistograph) jobs in the app">${icon('checkCircle', 14)}${surveyor.does_decay_detection ? 'Does decay detection: ON' : 'Does decay detection: off'}</button>
             ${surveyor.status === 'pending' && !surveyor.profile_submitted_at
               ? `<div class="hint" style="margin:0;padding:10px 12px;background:#fff8e1;border:1px solid #f0e0a0;border-radius:8px;font-size:12.5px;">Profile incomplete. The surveyor is still filling it in and has not submitted it for approval yet.</div>`
               : surveyor.status === 'pending'
@@ -342,27 +343,33 @@ function renderView() {
           </div>
         </div>
 
-        <!-- App Access -->
+        <!-- App Access (Trevor, 2 Dec 2026: sort out logins without a developer) -->
         <div class="card">
-          <div class="card-title">App Access</div>
+          <div class="card-title">App Login</div>
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="font-size:13px;color:var(--text-muted);line-height:1.5;">
-              ${surveyor.user_id
-                ? `<span style="color:var(--green-dark);font-weight:600;display:inline-flex;align-items:center;gap:6px;">${icon('checkCircle', 14)}App account linked</span><br>
-                   <span style="font-size:11px;font-family:monospace;">${surveyor.user_id}</span>`
-                : `<span style="display:inline-flex;align-items:center;gap:6px;">${icon('alertTriangle', 14)}No app account linked yet. Create a Supabase auth user for this surveyor then paste their UUID below.</span>`}
+            <div id="loginStatus" style="font-size:13px;color:var(--text-muted);line-height:1.5;">
+              ${surveyor.user_id ? 'Checking login…' : `<span style="display:inline-flex;align-items:center;gap:6px;">${icon('alertTriangle', 14)}No app login yet.</span>`}
             </div>
-            <div style="display:flex;gap:8px;">
-              <input type="text" class="form-control" id="userIdInput"
-                placeholder="Paste Supabase user UUID here…"
-                value="${surveyor.user_id || ''}"
-                style="font-size:12px;font-family:monospace;">
-              <button class="btn btn-primary btn-sm" onclick="linkUserId()" style="white-space:nowrap;">
-                ${surveyor.user_id ? 'Update' : 'Link'}
-              </button>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${surveyor.user_id && surveyor.status !== 'archived' ? `
+            ${surveyor.user_id ? `
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" onclick="loginSetPassword()">${icon('pencil', 13)}Set new password</button>
+                <button class="btn btn-secondary btn-sm" onclick="loginChangeEmail()">Change login email</button>
+              </div>` : `
+              <div class="form-group" style="margin:0;">
+                <label for="newLoginEmail">Login email</label>
+                <input type="email" class="form-control" id="newLoginEmail" value="${esc(surveyor.email || '')}">
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="newLoginPassword">Password (at least 8 characters)</label>
+                <input type="text" class="form-control" id="newLoginPassword" autocomplete="off" placeholder="Tell the surveyor this password">
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="loginCreate()" style="align-self:flex-start;">Create login</button>
+              <div class="hint" style="margin:0;">They download the app and log in with this email and password. No sign-up needed.</div>`}
+            ${!surveyor.profile_submitted_at && surveyor.status !== 'archived' ? `
+              <button class="btn btn-secondary btn-sm" onclick="loginProfileComplete()" style="align-self:flex-start;" title="Skips the app's 'complete your profile' screen (insurance, DBS) when you already hold their details">${icon('checkCircle', 13)}Mark profile complete</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="openMergeSurveyor()" style="align-self:flex-start;">Merge another record into this one…</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            ${surveyor.status !== 'archived' ? `
             <button class="btn btn-secondary btn-sm" style="color:#dc2626;" onclick="archiveSurveyor()">
               Archive Surveyor
             </button>` : ''}
@@ -371,7 +378,7 @@ function renderView() {
               ${icon('trash', 13)}Delete Surveyor
             </button>` : ''}
             </div>
-            <div class="hint" style="margin-top:6px;">Archive hides them. Delete wipes their details and login, so their email can be used again; their past jobs stay, shown as "Deleted Surveyor".</div>
+            <div class="hint" style="margin-top:2px;">Merge: if one person has two records (two emails), open the one to keep and merge the other into it. Jobs move across; if both had a login, the other login is removed. Archive hides them. Delete wipes their details and login, so their email can be used again; past jobs stay, shown as "Deleted Surveyor".</div>
           </div>
         </div>
 
@@ -383,6 +390,7 @@ function renderView() {
       </div>
     </div>
   `;
+  loadLoginStatus();
 }
 
 // ============================================================
@@ -545,15 +553,119 @@ async function saveSurveyor() {
   }
 }
 
-async function linkUserId() {
-  const uid = document.getElementById('userIdInput').value.trim();
-  if (!uid) { showToast('Please paste a UUID', 'error'); return; }
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidPattern.test(uid)) { showToast('That doesn\'t look like a valid UUID', 'error'); return; }
+// ── App login (manage-surveyor-login Edge Function) ─────────────
+async function surveyorLoginCall(body) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/manage-surveyor-login`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${getAuthToken()}`, 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || `Error ${res.status}`);
+  return out;
+}
+
+async function loadLoginStatus() {
+  const el = document.getElementById('loginStatus');
+  if (!el || !surveyor.user_id) return;
   try {
-    await dbUpdate('surveyors', `id=eq.${surveyorId}`, { user_id: uid });
-    surveyor.user_id = uid;
-    showToast('App account linked — surveyor can now log in');
+    const out = await surveyorLoginCall({ action: 'get_login', surveyor_id: surveyorId });
+    el.innerHTML = out.email
+      ? `<span style="color:var(--green-dark);font-weight:600;display:inline-flex;align-items:center;gap:6px;">${icon('checkCircle', 14)}Logs in as ${escapeHtml(out.email)}</span><br>
+         <span style="font-size:12px;">${out.last_sign_in_at ? 'Last signed in ' + formatDateTime(out.last_sign_in_at) : 'Has never signed in'}</span>`
+      : `<span style="color:#b45309;">${icon('alertTriangle', 14)} The linked login no longer exists. Archive this record or create a new login.</span>`;
+  } catch (e) {
+    el.textContent = 'Could not check the login: ' + e.message;
+  }
+}
+
+async function loginCreate() {
+  const email = document.getElementById('newLoginEmail').value.trim();
+  const password = document.getElementById('newLoginPassword').value;
+  try {
+    await surveyorLoginCall({ action: 'create_login', surveyor_id: surveyorId, email, password });
+    showToast(`Login created: ${email}. Tell them the password.`);
+    await loadSurveyor();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function loginSetPassword() {
+  const password = prompt(`New password for ${surveyor.full_name || 'this surveyor'} (at least 8 characters).\n\nTell them the new password; they log in with it straight away.`);
+  if (password === null) return;
+  try {
+    await surveyorLoginCall({ action: 'set_password', surveyor_id: surveyorId, password });
+    showToast('Password changed');
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function loginChangeEmail() {
+  const email = prompt('New login email. They log in with this from now on (same password).', surveyor.email || '');
+  if (email === null) return;
+  try {
+    await surveyorLoginCall({ action: 'change_email', surveyor_id: surveyorId, email });
+    showToast('Login email changed');
+    await loadSurveyor();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function loginProfileComplete() {
+  if (!confirm('Mark their profile as complete? The app stops asking them to fill in and submit insurance and DBS details. Use this when you already hold their documents.')) return;
+  try {
+    await surveyorLoginCall({ action: 'profile_complete', surveyor_id: surveyorId });
+    showToast('Profile marked complete');
+    await loadSurveyor();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function openMergeSurveyor() {
+  let others = [];
+  try {
+    others = (await dbGet('surveyors', { 'select': 'id,full_name,email,status,user_id', 'order': 'full_name.asc' }))
+      .filter(o => o.id !== surveyorId && !(o.email || '').endsWith('@deleted.invalid'));
+  } catch (e) { showToast(e.message, 'error'); return; }
+  const me = (surveyor.full_name || '').trim().toLowerCase();
+  // Likely duplicates (same name) first
+  others.sort((a, b) => ((b.full_name || '').trim().toLowerCase() === me) - ((a.full_name || '').trim().toLowerCase() === me));
+  const html = `
+    <div class="modal-overlay" id="mergeModal" style="display:flex;" onclick="if(event.target===this)this.remove()">
+      <div class="modal">
+        <div class="modal-title">Merge into ${escapeHtml(surveyor.full_name || 'this record')}</div>
+        <div class="modal-sub">Pick the other record for the same person. Its jobs, offers and history move to this one, and it is then deleted. Blank details here are filled from it. ${surveyor.user_id ? 'This record keeps its own login; the other login is removed.' : 'If the other record has a login, this record takes it over.'}</div>
+        <div class="form-group">
+          <label for="mergeFrom">Record to merge in</label>
+          <select class="form-control" id="mergeFrom">
+            <option value="">— Choose —</option>
+            ${others.map(o => `<option value="${o.id}">${escapeHtml(o.full_name || '(no name)')} · ${escapeHtml(o.email || 'no email')} · ${o.status || ''}${o.user_id ? ' · has login' : ''}</option>`).join('')}
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="document.getElementById('mergeModal').remove()" style="flex:1;justify-content:center;">Cancel</button>
+          <button class="btn btn-primary" onclick="submitMergeSurveyor()" style="flex:2;justify-content:center;">Merge</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+async function submitMergeSurveyor() {
+  const fromId = document.getElementById('mergeFrom').value;
+  if (!fromId) { showToast('Choose a record', 'error'); return; }
+  const label = document.getElementById('mergeFrom').selectedOptions[0].textContent;
+  if (!confirm(`Merge "${label}" into ${surveyor.full_name || 'this record'}?\n\nThe other record is deleted. This can't be undone.`)) return;
+  try {
+    const out = await surveyorLoginCall({ action: 'merge', from_id: fromId, into_id: surveyorId });
+    document.getElementById('mergeModal')?.remove();
+    showToast(out.removed_login ? 'Merged. The other login was removed.' : 'Merged');
+    await loadSurveyor();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function toggleDecayDetection() {
+  const next = !surveyor.does_decay_detection;
+  try {
+    await dbUpdate('surveyors', `id=eq.${surveyorId}`, { does_decay_detection: next });
+    surveyor.does_decay_detection = next;
+    showToast(next ? 'Now sees decay detection jobs' : 'No longer sees decay detection jobs');
     renderView();
   } catch (e) { showToast('Error: ' + e.message, 'error'); }
 }

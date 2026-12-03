@@ -61,6 +61,9 @@ export interface Job {
   surveyor_id: string | null;
   surveyor_pay_amount: number | null;
   tree_count_band: string | null;
+  not_before?: string | null;        // hidden from surveyors until shortly before (Trevor, 2 Dec 2026)
+  decay_tree_count?: number | null;  // decay detection jobs
+  decay_option?: string | null;      // testing | readings | report
   survey_date: string | null;
   survey_date_confirmed: boolean;
   site_access_notes: string | null;

@@ -773,6 +773,9 @@
   <!-- Form Card -->
   <div class="form-card" id="mainFormCard">
 
+    <!-- Quote link messages (expired / no longer active / already accepted) -->
+    <div class="deadline-notice" id="quoteLinkNotice" style="margin:0 0 20px;"></div>
+
     <!-- STEP 0: New or Existing -->
     <div class="step-panel active" id="step-0">
       <div class="card-title">What are you looking for?</div>
@@ -873,6 +876,13 @@
             <div class="service-option-desc">Site visit with a brief email summary of advice provided afterwards.</div>
           </div>
         </label>
+        <label class="service-option" id="decayServiceOption" style="display:none" onclick="selectService(this, 'decay_detection')">
+          <input type="radio" name="surveyType" value="decay_detection">
+          <div>
+            <div class="service-option-label">Decay Detection</div>
+            <div class="service-option-desc">Testing of individual trees for internal decay (currently with a Resistograph), with verbal advice, copies of the readings or a full report.</div>
+          </div>
+        </label>
       </div>
 
       <div class="form-nav">
@@ -886,7 +896,23 @@
       <div class="card-title">A little more detail</div>
       <div class="card-subtitle">This helps us calculate your quote accurately.</div>
 
-      <div class="field-group">
+      <div id="decayGroup" style="display:none">
+        <div class="field-group">
+          <label>How many trees need testing? <span class="required">*</span></label>
+          <input type="number" id="decayTrees" min="1" step="1" inputmode="numeric" placeholder="e.g. 3">
+          <div class="field-error" id="decayTreesError">Please enter the number of trees (1 or more).</div>
+        </div>
+        <div class="field-group">
+          <label>What would you like? <span class="required">*</span></label>
+          <select id="decayOption">
+            <option value="testing">Testing and verbal advice</option>
+            <option value="readings">Testing, plus copies of the readings</option>
+            <option value="report">Testing and a full report (includes the readings)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group" id="treeBandGroup">
         <label>Approximate Number of Trees <span class="required">*</span></label>
         <div style="display:flex;gap:8px;align-items:flex-start;">
           <select id="treeCount" onchange="updateQuotePreview()" style="flex:1;">
@@ -919,7 +945,7 @@
       </div>
 
       <div class="form-nav">
-        <button class="btn btn-secondary" onclick="goTo('step-1-new')">← Back</button>
+        <button class="btn btn-secondary" onclick="goTo('step-1-new')" id="step2Back">← Back</button>
         <button class="btn btn-primary" onclick="goToQuote()">See My Quote →</button>
       </div>
     </div>
@@ -928,6 +954,7 @@
     <div class="step-panel" id="step-3-new">
       <div class="card-title">Your Quote</div>
       <div class="card-subtitle">We've provided several quotes below, depending on how quickly you need your report.</div>
+      <div id="quoteLinkBanner" style="display:none;font-size:13.5px;color:#1a3a2a;background:rgba(74,140,92,0.12);border:1.5px solid var(--green-light);border-radius:10px;padding:14px 16px;margin-bottom:18px;line-height:1.55;"></div>
 
       <div class="field-group">
         <label>Choose Your Quote <span class="required">*</span></label>
@@ -963,13 +990,13 @@
 
       <!-- Custom quote (100+ trees) -->
       <div id="customQuote" style="display:none">
-        <div class="custom-quote-notice">
+        <div class="custom-quote-notice" id="customQuoteText">
           <strong>100+ trees detected.</strong> Sites with more than 100 trees require a custom quote. Trevor will review your enquiry and be in touch within one working day with a bespoke price.
         </div>
       </div>
 
       <div class="form-nav">
-        <button class="btn btn-secondary" onclick="goTo('step-2-new')">← Back</button>
+        <button class="btn btn-secondary" onclick="goTo('step-2-new')" id="step3Back">← Back</button>
         <button class="btn btn-primary" onclick="proceedFromQuote()">Continue →</button>
       </div>
     </div>
@@ -1110,6 +1137,13 @@ let coverageMode = 'surveyor_coverage';
 let travelAreas = {};     // area_code -> { travel_cost, note }, loaded only in travel_cost_areas mode
 let appliedTravel = null; // { cost, note } for the validated postcode's area, null in surveyor mode
 
+// Decay detection prices (pricing_settings, Trevor 30 Nov 2026). The option
+// only shows once these load.
+let decayPrices = null;
+// A quote link from the office (?quote=<id>): survey, postcode and prices
+// come from the link, and its prices hold until it expires.
+let quoteLink = null;
+
 const SUPABASE_URL = 'https://lemppaqgpntadeylzzwn.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_yZaRUopPFonGWdUPr_k6dQ_QtvLW5nn';
 
@@ -1237,7 +1271,27 @@ const SUPABASE_ANON_KEY = 'sb_publishable_yZaRUopPFonGWdUPr_k6dQ_QtvLW5nn';
     console.warn('Failed to load deadline notice:', e);
   }
 
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/pricing_settings?select=decay_first_tree,decay_extra_tree,decay_readings_per_tree,decay_report_first,decay_report_extra`, {
+      headers: { 'apikey': SUPABASE_ANON_KEY }
+    });
+    if (res.ok) {
+      const r = (await res.json())?.[0];
+      if (r && r.decay_first_tree != null) {
+        decayPrices = {
+          first: Number(r.decay_first_tree), extra: Number(r.decay_extra_tree),
+          readings: Number(r.decay_readings_per_tree),
+          reportFirst: Number(r.decay_report_first), reportExtra: Number(r.decay_report_extra),
+        };
+        document.getElementById('decayServiceOption').style.display = '';
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to load decay detection prices:', e);
+  }
+
   applyDeadlineAvailability();
+  await initQuoteLink();
 })();
 
 // Pricing data
@@ -1341,6 +1395,113 @@ function calcBasePrice(surveyType, treeCountBand) {
   if (!band) return null;
   const hours = (reportHours[surveyType] || 0) + (hoursPerBand[surveyType] || 0) * band;
   return Math.round(hours * thacHourlyRate);
+}
+
+// Decay detection: priced per tree. First tree + each extra tree; copies of
+// the readings add a fee per tree; a full report adds a first-tree and an
+// extra-tree fee (and includes the readings). Travel and urgency on top.
+function decayBase(trees, option) {
+  const n = Math.max(1, Math.floor(trees));
+  const d = decayPrices;
+  let price = d.first + d.extra * (n - 1);
+  if (option === 'readings') price += d.readings * n;
+  if (option === 'report') price += d.reportFirst + d.reportExtra * (n - 1);
+  return Math.round(price * 100) / 100;
+}
+
+function isDecay() { return selectedSurveyType === 'decay_detection'; }
+function decayCount() { return parseInt(document.getElementById('decayTrees').value, 10); }
+function decayOpt() { return document.getElementById('decayOption').value || 'testing'; }
+
+// The price before the urgency fee (travel included), or null when it needs
+// a custom quote. Used by the quote screen and the submission alike.
+function currentBase() {
+  const band = document.getElementById('treeCount').value;
+  if (quoteLink) {
+    const pr = quoteLink.prices || {};
+    if (pr.fixed !== undefined && pr.fixed !== null) return Number(pr.fixed);
+    if (isDecay()) {
+      const n = decayCount(), list = pr.decay?.[decayOpt()];
+      return Array.isArray(list) && n >= 1 && n <= list.length ? Number(list[n - 1]) : null;
+    }
+    const b = pr.bands?.[band];
+    return b === undefined || b === null ? null : Number(b);
+  }
+  const travel = appliedTravel ? appliedTravel.cost : 0;
+  if (isDecay()) return decayPrices && decayCount() >= 1 ? decayBase(decayCount(), decayOpt()) + travel : null;
+  const base = calcBasePrice(selectedSurveyType, band);
+  return base === null || base === undefined ? null : base + travel;
+}
+
+function escapeText(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function formatLongDate(iso) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+// ?quote=<id>: a quote link the office sent (Trevor, 28 Nov 2026).
+async function initQuoteLink() {
+  const id = new URLSearchParams(window.location.search).get('quote');
+  if (!id) return;
+  const notice = document.getElementById('quoteLinkNotice');
+  const say = html => { notice.innerHTML = html; notice.style.display = 'block'; };
+  const contact = 'Please email us at <a href="mailto:hello@heapsarboriculture.co.uk">hello@heapsarboriculture.co.uk</a>';
+  let q = null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_quote_link`, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_id: id }),
+    });
+    q = res.ok ? await res.json() : null;
+  } catch (e) {
+    console.error('Quote link lookup failed:', e);
+  }
+  if (!q || q.status === 'not_found') { say(`This quote link is no longer active. ${contact}, or get a new quote below.`); return; }
+  if (q.status === 'expired') { say(`This quote expired on ${formatLongDate(q.expires_at)}. ${contact} for a new one, or get a new quote below.`); return; }
+  if (q.submitted) { say(`This quote has already been accepted, thank you. ${contact} if anything has changed.`); return; }
+
+  quoteLink = q;
+  branch = 'new';
+  selectedSurveyType = q.survey_type;
+  validatedPostcode = q.site_postcode;
+  appliedTravel = null;   // travel is already inside the link's prices
+  const pc = document.getElementById('sitePostcode');
+  pc.value = q.site_postcode; pc.readOnly = true;
+
+  // Turnaround options and urgency fees as they were when the link was made.
+  const sur = q.prices?.surcharges || {};
+  ['15days', '10days', '5days', '3days'].forEach(t => {
+    if (sur[t] === undefined || sur[t] === null) UNAVAILABLE_TIERS.add(t);
+    else { UNAVAILABLE_TIERS.delete(t); SURCHARGES[t] = Number(sur[t]); }
+  });
+  applyDeadlineAvailability();
+
+  if (q.tree_count_band) document.getElementById('treeCount').value = q.tree_count_band;
+  if (q.decay_tree_count) document.getElementById('decayTrees').value = q.decay_tree_count;
+  if (q.decay_option) document.getElementById('decayOption').value = q.decay_option;
+  if (q.fixed_price) {
+    document.getElementById('treeCount').disabled = true;
+    document.getElementById('decayTrees').readOnly = true;
+    document.getElementById('decayOption').disabled = true;
+    document.getElementById('step3Back').style.display = 'none';
+  }
+  document.getElementById('step2Back').style.display = 'none';
+  if (q.customer_name) document.getElementById('newName').value = q.customer_name;
+  if (q.customer_email) document.getElementById('newEmail').value = q.customer_email;
+  if (q.customer_company) document.getElementById('newCompany').value = q.customer_company;
+
+  const banner = document.getElementById('quoteLinkBanner');
+  banner.innerHTML = `<strong>Your quote${q.customer_name ? ' for ' + escapeText(q.customer_name) : ''}</strong><br>
+    ${escapeText(SURVEY_TYPE_LABELS[q.survey_type] || 'Survey')} at ${escapeText(q.site_postcode)}.
+    These prices are held until ${formatLongDate(q.expires_at)}.${q.fixed_price ? '' : ` To change the number of trees, press Back.`}
+    ${q.note ? `<div style="margin-top:10px;white-space:pre-line;">${escapeText(q.note)}</div>` : ''}`;
+  banner.style.display = 'block';
+
+  showTreeFields();
+  if ((isDecay() && q.decay_tree_count) || (!isDecay() && q.tree_count_band)) goToQuote();
+  else goTo('step-2-new');
 }
 
 // Built from the survey-type option cards themselves (below in the DOM,
@@ -1526,8 +1687,14 @@ function selectService(el, value) {
   btn.style.opacity = '1';
 }
 
+function showTreeFields() {
+  document.getElementById('decayGroup').style.display = isDecay() ? 'block' : 'none';
+  document.getElementById('treeBandGroup').style.display = isDecay() ? 'none' : 'block';
+}
+
 function goToStep2New() {
   if (!selectedSurveyType) return;
+  showTreeFields();
   goTo('step-2-new');
 }
 
@@ -1562,7 +1729,10 @@ function goToQuote() {
 
   let valid = true;
 
-  if (!treeCount) {
+  if (isDecay()) {
+    if (!(decayCount() >= 1)) { showError('decayTreesError', 'decayTrees'); valid = false; }
+    else { hideError('decayTreesError', 'decayTrees'); }
+  } else if (!treeCount) {
     showError('treeCountError', 'treeCount'); valid = false;
   } else { hideError('treeCountError', 'treeCount'); }
 
@@ -1580,9 +1750,13 @@ function goToQuote() {
   const DEADLINE_TIERS = ['15days', '10days', '5days', '3days'];
 
   // Build quote preview
-  if (treeCount === '100+') {
+  const base = currentBase();
+  if (base === null) {
     document.getElementById('standardQuote').style.display = 'none';
     document.getElementById('customQuote').style.display = 'block';
+    document.getElementById('customQuoteText').innerHTML = (!isDecay() && treeCount === '100+')
+      ? '<strong>100+ trees detected.</strong> Sites with more than 100 trees require a custom quote. Trevor will review your enquiry and be in touch within one working day with a bespoke price.'
+      : '<strong>We\'ll price this one for you.</strong> Trevor will review your enquiry and be in touch within one working day with a price.';
 
     // No computed price for 100+ trees — Trevor quotes these manually.
     DEADLINE_TIERS.forEach(tier => {
@@ -1594,18 +1768,15 @@ function goToQuote() {
     document.getElementById('standardQuote').style.display = 'block';
     document.getElementById('customQuote').style.display = 'none';
 
-    const base = calcBasePrice(selectedSurveyType, treeCount);
-    const travel = appliedTravel ? appliedTravel.cost : 0;
-
     DEADLINE_TIERS.forEach(tier => {
       const off = UNAVAILABLE_TIERS.has(tier);
-      const total = base + travel + (SURCHARGES[tier] || 0);
+      const total = Math.round((base + (SURCHARGES[tier] || 0)) * 100) / 100;
       document.getElementById('priceAmount_' + tier).textContent = off ? 'Unavailable' : '£' + total;
       document.getElementById('priceVat_' + tier).style.display = off ? 'none' : '';
     });
 
     const noteEl = document.getElementById('qTravelNote');
-    if (appliedTravel?.note) {
+    if (appliedTravel?.note && !quoteLink) {
       noteEl.textContent = appliedTravel.note;
       noteEl.style.display = 'block';
     } else {
@@ -1669,11 +1840,11 @@ async function submitNewEnquiry() {
   const treeCount   = document.getElementById('treeCount').value;
   const deadlineTier = document.getElementById('deadline').value;
 
-  const base = calcBasePrice(selectedSurveyType, treeCount);
-
+  // Price before urgency, travel included (from the quote link if there is one;
+  // submit-enquiry recomputes a link's price itself).
+  const base = currentBase();
   const surcharge   = SURCHARGES[deadlineTier] || 0;
-  const travel      = appliedTravel ? appliedTravel.cost : 0;
-  const quoted_price = (base !== null && base !== undefined) ? base + travel + surcharge : null;
+  const quoted_price = base !== null ? Math.round((base + surcharge) * 100) / 100 : null;
 
   // Geocode the postcode
   const postcode = document.getElementById('sitePostcode').value.trim().toUpperCase();
@@ -1682,7 +1853,9 @@ async function submitNewEnquiry() {
   const payload = {
     enquiry_type: 'new',
     survey_type: selectedSurveyType,
-    tree_count_band: treeCount,
+    tree_count_band: isDecay() ? bandFromTreeCount(decayCount()) : treeCount,
+    ...(isDecay() ? { decay_tree_count: decayCount(), decay_option: decayOpt() } : {}),
+    ...(quoteLink ? { quote_link_id: quoteLink.id } : {}),
     site_postcode: postcode,
     site_street: street,
     site_city: city,
@@ -1753,7 +1926,11 @@ async function submitToSupabase(payload, email) {
       const ref = enquiry?.job_number || 'TH —';
       showSuccess(ref, email);
     } else {
-      alert('Submission failed. Please try again.');
+      const err = await response.json().catch(() => null);
+      alert(err?.error && response.status !== 500 ? err.error : 'Submission failed. Please try again.');
+      const btn = document.getElementById('submitNewBtn');
+      btn.classList.remove('btn-loading');
+      btn.textContent = 'Submit Enquiry';
     }
   } catch (err) {
     alert('Submission failed. Please try again.');

@@ -10,8 +10,15 @@ import { Job, RootStackParamList } from '../types';
 import { Ionicons } from '@expo/vector-icons';
 import StatusDot from '../components/StatusDot';
 import NDAModal from './NDAModal';
+import { loadPayContext, payFor } from '../lib/pay';
 
 type RouteProps = RouteProp<RootStackParamList, 'JobDetail'>;
+
+const DECAY_LABELS: Record<string, string> = {
+  testing: 'Testing and verbal advice',
+  readings: 'Testing, plus copies of the readings',
+  report: 'Testing and a full report (includes the readings)',
+};
 
 const SURVEY_LABELS: Record<string, string> = {
   bs5837: 'BS5837 Tree Survey (Planning)', vta: 'Visual Tree Assessment',
@@ -26,6 +33,7 @@ const SURVEY_LABELS: Record<string, string> = {
   nhbc: 'Foundation Depths (NHBC)',
   site_visit: 'Site Visit & Advice',
   resistograph: 'Resistograph Testing',
+  decay_detection: 'Decay Detection (Resistograph)',
   bs_survey: 'BS Survey',
   supervision: 'Site Supervision',
   lscp: 'Landscaping Plans',
@@ -83,7 +91,7 @@ export default function JobDetailScreen() {
   const [files,      setFiles]      = useState<any[]>([]);
   const [uploading,  setUploading]  = useState(false);
   const [surveyor,   setSurveyor]   = useState<any>(null);
-  const [surveyHours, setSurveyHours] = useState(1);
+  const [payAmount,  setPayAmount]  = useState<number | null>(null);
   const [timeRemaining, setTimeRemaining] = useState<string | null>(null);
   const [showNDA, setShowNDA] = useState(false);
 
@@ -128,6 +136,7 @@ export default function JobDetailScreen() {
     ]);
 
     // Load enquiry acceptance details if job has enquiry_id
+    let enqBand: string | null = null;
     if (jobData?.enquiry_id) {
       const { data: enqData } = await supabase
         .from('enquiries')
@@ -135,27 +144,14 @@ export default function JobDetailScreen() {
         .eq('id', jobData.enquiry_id)
         .single();
       setEnquiry(enqData);
+      enqBand = (enqData as any)?.tree_count_band || null;
     }
 
-    if (jobData?.survey_type && jobData?.tree_count_band) {
-      const { data: surveyTypeData } = await supabase
-        .from('survey_types')
-        .select('hours_per_band')
-        .eq('survey_type', jobData.survey_type)
-        .single();
-
-      if (surveyTypeData?.hours_per_band) {
-        const bandMap = { '1-20': 1, '21-40': 2, '41-60': 3, '61-80': 4, '81-100': 5 };
-        const band = bandMap[jobData.tree_count_band as keyof typeof bandMap];
-        if (band) {
-          setSurveyHours(surveyTypeData.hours_per_band * band);
-        } else {
-          setSurveyHours(1); // fallback
-        }
-      } else {
-        setSurveyHours(1);
-      }
-    }
+    // Pay: the same figure as the job list (the office's figure on the job wins,
+    // otherwise the claim_job maths). It used to show (1 + hours) x rate here
+    // whatever the office had set, so a hand-set £80 never appeared (Trevor, 2 Dec 2026).
+    const payCtx = await loadPayContext(survData?.id || null);
+    setPayAmount(jobData ? payFor(jobData, jobData.tree_count_band || enqBand, payCtx) : null);
 
     setJob(jobData);
     setSurveyorId(survData?.id || null);
@@ -377,18 +373,28 @@ export default function JobDetailScreen() {
           </View>
         ) : null}
 
-        {(job.tree_count_band || enquiry?.tree_count_band) && (
+        {job.survey_type === 'decay_detection' && job.decay_tree_count ? (
+          <View style={s.treeCountBadge}>
+            <Text style={s.treeCountText}><Ionicons name="leaf-outline" size={15} color="#15803d" /> {job.decay_tree_count} tree{job.decay_tree_count === 1 ? '' : 's'} to test</Text>
+            {job.decay_option ? <Text style={{ fontSize: 13, color: '#166534', marginTop: 2 }}>{DECAY_LABELS[job.decay_option] || job.decay_option}</Text> : null}
+          </View>
+        ) : (job.tree_count_band || enquiry?.tree_count_band) ? (
           <View style={s.treeCountBadge}>
             <Text style={s.treeCountText}><Ionicons name="leaf-outline" size={15} color="#15803d" /> {job.tree_count_band || enquiry?.tree_count_band} trees</Text>
           </View>
-        )}
+        ) : null}
 
-        {surveyor && (
+        {job.not_before ? (
+          <View style={s.notBefore}>
+            <Ionicons name="calendar-outline" size={15} color="#92400e" />
+            <Text style={s.notBeforeText}>Not before {new Date(job.not_before).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: the survey can't be done before this date.</Text>
+          </View>
+        ) : null}
+
+        {payAmount != null && (
           <View style={s.payBreakdown}>
-            <Text style={s.payLabel}>Your pay breakdown:</Text>
-            <Text style={s.payDetails}>
-              ({1} travel + {surveyHours} survey) × £{surveyor.hourly_rate}/hr = £{((1 + surveyHours) * surveyor.hourly_rate).toFixed(2)}
-            </Text>
+            <Text style={s.payLabel}>Your pay</Text>
+            <Text style={s.payDetails}>£{payAmount.toFixed(2)}</Text>
           </View>
         )}
 
@@ -631,6 +637,8 @@ const s = StyleSheet.create({
   payLabel:      { fontSize: 12, color: '#6b7280', fontWeight: '600', marginBottom: 4 },
   payDetails:    { fontSize: 14, color: GREEN, fontWeight: '700', marginBottom: 4 },
   payBonus:      { fontSize: 13, color: '#16a34a', fontWeight: '600', marginTop: 6 },
+  notBefore:      { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginVertical: 6 },
+  notBeforeText:  { flex: 1, fontSize: 13.5, color: '#92400e', fontWeight: '600' },
   treeCountBadge: { backgroundColor: '#f0fdf4', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginVertical: 8 },
   treeCountText:  { fontSize: 15, fontWeight: '700', color: '#15803d' },
   allocatedBanner: { backgroundColor: '#fee2e2', borderRadius: 12, padding: 16, borderLeftWidth: 4, borderLeftColor: '#dc2626', marginBottom: 12 },

@@ -25,6 +25,7 @@ const SURVEY_LABELS: Record<string, string> = {
   nhbc: 'Foundation Depths (NHBC)',
   site_visit: 'Site Visit & Advice',
   resistograph: 'Resistograph Testing',
+  decay_detection: 'Decay Detection (Resistograph)',
   bs_survey: 'BS Survey',
   supervision: 'Site Supervision',
   lscp: 'Landscaping Plans',

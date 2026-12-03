@@ -219,7 +219,15 @@ export const SURVEY_LABELS: Record<string, string> = {
   nhbc:             'Foundation Depths (NHBC)',
   site_visit:       'Site Visit & Advice',
   resistograph:     'Resistograph Testing',
+  decay_detection:  'Decay Detection (Resistograph)',
   other:            'Other',
+};
+
+// Decay detection: what the client wants (Trevor, 30 Nov 2026)
+export const DECAY_LABELS: Record<string, string> = {
+  testing:  'Testing and verbal advice',
+  readings: 'Testing, plus copies of the readings',
+  report:   'Testing and a full report (includes the readings)',
 };
 
 // ── Deadline tier labels ─────────────────────────────────────

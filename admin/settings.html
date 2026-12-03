@@ -75,8 +75,103 @@ async function init() {
             <div class="field-hint">Added to the surveyor's pay when they claim a job. E.g. at 25%, a job with a £100 urgency fee pays the surveyor £25 extra. Pay you type on a job by hand is used as it is. Set to 0 to switch off.</div>
           </div>
 
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Show "Not before" jobs to surveyors
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              
+              <input type="number" id="notBeforeDays" step="1" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">days before</span>
+            </div>
+            <div class="field-hint">A job with a "Not before" date stays hidden from surveyors (and out of the job alerts) until this many days before that date. The office always sees it.</div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Quote links stay valid for
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              
+              <input type="number" id="quoteValidMonths" step="1" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">months</span>
+            </div>
+            <div class="field-hint">How long a quote link you send from the Quotes page can be accepted at the price it shows.</div>
+          </div>
           <button class="btn btn-primary" onclick="saveSettings()" style="margin-top: 12px;">
             Save Settings
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Decay Detection Prices</div>
+          <div class="field-hint" style="margin-bottom: 16px;">
+            Decay detection (currently with a Resistograph) is priced per tree, not by tree band. Travel and any urgency fee are added on top.
+            E.g. 3 trees with a report = first tree + 2 &times; extra tree, + report first tree + 2 &times; report extra tree. All excl. VAT.
+          </div>
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Testing: first tree
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
+              <input type="number" id="decayFirst" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">per job</span>
+            </div>
+            <div class="field-hint">Testing and verbal advice, first tree.</div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Testing: each extra tree
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
+              <input type="number" id="decayExtra" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">per tree</span>
+            </div>
+            <div class="field-hint"></div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Copies of the readings
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
+              <input type="number" id="decayReadings" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">per tree</span>
+            </div>
+            <div class="field-hint">Added for every tree when the client wants copies of the readings.</div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Full report: first tree
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
+              <input type="number" id="decayReportFirst" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">per job</span>
+            </div>
+            <div class="field-hint">Added when the client wants a full report (the report includes the readings).</div>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
+              Full report: each extra tree
+            </label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
+              <input type="number" id="decayReportExtra" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
+              <span style="font-size: 14px; color: #666;">per tree</span>
+            </div>
+            <div class="field-hint"></div>
+          </div>
+
+          <button class="btn btn-primary" onclick="saveDecayPrices()" style="margin-top: 12px;">
+            Save Decay Detection Prices
           </button>
         </div>
 
@@ -226,6 +321,10 @@ async function loadSettings() {
       document.getElementById('thacRate').value = data[0].thac_hourly_rate || 100;
       document.getElementById('firstPickHours').value = data[0].first_pick_hours ?? 1;
       document.getElementById('urgencySharePct').value = data[0].surveyor_urgency_share_pct ?? 25;
+      document.getElementById('notBeforeDays').value = data[0].not_before_reveal_days ?? 14;
+      document.getElementById('quoteValidMonths').value = data[0].quote_valid_months ?? 12;
+      const d = { decayFirst: 'decay_first_tree', decayExtra: 'decay_extra_tree', decayReadings: 'decay_readings_per_tree', decayReportFirst: 'decay_report_first', decayReportExtra: 'decay_report_extra' };
+      for (const [id, col] of Object.entries(d)) document.getElementById(id).value = data[0][col] ?? '';
     }
   } catch (e) {
     showToast('Error loading settings: ' + e.message, 'error');
@@ -251,15 +350,36 @@ async function saveSettings() {
       showToast('Urgency share must be between 0 and 100%', 'error');
       return;
     }
+    const revealDays = parseInt(document.getElementById('notBeforeDays').value, 10);
+    const validMonths = parseInt(document.getElementById('quoteValidMonths').value, 10);
+    if (isNaN(revealDays) || revealDays < 0) { showToast('"Not before" days must be 0 or more', 'error'); return; }
+    if (!validMonths || validMonths < 1) { showToast('Quote links must stay valid for at least 1 month', 'error'); return; }
     await dbUpdate('pricing_settings', 'id=eq.1', {
       thac_hourly_rate: thacRate,
       first_pick_hours: fpHours,
-      surveyor_urgency_share_pct: sharePct
+      surveyor_urgency_share_pct: sharePct,
+      not_before_reveal_days: revealDays,
+      quote_valid_months: validMonths,
     });
     showToast('Settings saved');
   } catch (e) {
     showToast('Error saving settings: ' + e.message, 'error');
   }
+}
+
+// ---- Decay detection prices (Trevor, 30 Nov 2026) ----
+async function saveDecayPrices() {
+  const d = { decayFirst: 'decay_first_tree', decayExtra: 'decay_extra_tree', decayReadings: 'decay_readings_per_tree', decayReportFirst: 'decay_report_first', decayReportExtra: 'decay_report_extra' };
+  const patch = {};
+  for (const [id, col] of Object.entries(d)) {
+    const v = parseFloat(document.getElementById(id).value);
+    if (isNaN(v) || v < 0) { showToast('Enter a price of £0 or more in every box', 'error'); return; }
+    patch[col] = v;
+  }
+  try {
+    await dbUpdate('pricing_settings', 'id=eq.1', patch);
+    showToast('Decay detection prices saved');
+  } catch (e) { showToast('Error saving: ' + e.message, 'error'); }
 }
 
 // ---- Survey type hours ----
@@ -278,7 +398,7 @@ async function loadSurveyTypes() {
 
 // Types not offered on the public form (BS Survey is the same job as Planning
 // Stage 1/2; Resistograph was dropped from the quote). Hidden here, rows kept in the DB.
-const HIDDEN_SURVEY_TYPES = ['bs_survey', 'resistograph'];
+const HIDDEN_SURVEY_TYPES = ['bs_survey', 'resistograph', 'decay_detection'];  // decay is priced per tree (card above)
 // Order follows Trevor's matrix.
 const SURVEY_TYPE_ORDER = ['planning_stage1', 'planning_stage2', 'health_safety', 'insurer_mortgage', 'subsidence', 'nhbc', 'site_visit'];
 const SURVEY_TYPE_DISPLAY = {

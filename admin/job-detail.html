@@ -290,6 +290,7 @@ let askerCache = null;   // the person at the introducer who asked (clients row)
 let addingIntroducer = false;
 let stage2Job = null; // child job if this is a Stage 1 two-stage job
 let paidTarget = 1;
+let quotePricing = null; // Settings prices: urgency fee dropdown, decay price
 
 if (!jobId) window.location.href = 'jobs.html';
 
@@ -323,6 +324,7 @@ async function loadJob() {
     job = data[0];
     document.getElementById('pageTitle').textContent = job.reference || 'Job Detail';
     introducers = await loadIntroducers();
+    quotePricing = await loadQuotePricing().catch(() => null);
     if (job.introducer_contact_id) {
       try { askerCache = (await dbGet('clients', { select: 'id,full_name,company_name,email,phone', id: `eq.${job.introducer_contact_id}` }))?.[0] || null; }
       catch (e) { askerCache = null; }
@@ -699,6 +701,10 @@ function renderSurveyAndSiteDetails() {
         </div>
         ${kv('Deadline asked', deadlineTier ? escapeHtml(getDeadlineLabel(deadlineTier)) : '', { always: true })}
         ${kv('SLA deadline', slaDeadline ? formatDate(slaDeadline) : '', { always: true })}
+        ${kv('Requested survey date', job?.requested_survey_date ? formatDate(job.requested_survey_date) : '')}
+        ${kv('Not before', job?.not_before ? `${formatDate(job.not_before)} <span class="dim" style="font-size:12px;">surveyors see it ${quotePricing?.notBeforeRevealDays ?? 14} days before</span>` : '')}
+        ${(job?.decay_tree_count || job?.decay_option) ? kv('Decay detection', `${job.decay_tree_count || '?'} tree${job.decay_tree_count == 1 ? '' : 's'}${job.decay_option ? ' · ' + escapeHtml((DECAY_OPTIONS.find(o => o[0] === job.decay_option) || [, job.decay_option])[1]) : ''}`) : ''}
+        ${kv('PO number', escapeHtml(job?.po_number || ''))}
         ${kv('Survey date', dateValue, { full: true })}
         ${`<div class="kv-edit" id="surveyDateEdit" style="display:none;">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -865,7 +871,8 @@ function renderJob() {
               </div>
               <div class="form-group">
                 <label>Urgency fee (£)</label>
-                <input type="number" class="form-control" id="finSurcharge" step="0.01" min="0" value="${job.urgency_surcharge || ''}" data-prev="${job.urgency_surcharge || 0}" oninput="finSurchargeChanged(this)">
+                <div onchange="finSurchargeChanged()" oninput="finSurchargeChanged()" data-prev="${Number(job.urgency_surcharge) || 0}" id="finSurchargeWrap">${urgencyFeeSelect('finSurcharge', quotePricing?.tiers || [], Number(job.urgency_surcharge) || 0)}</div>
+                <div class="hint">Changing it moves the agreed total by the same amount.</div>
               </div>
               <div class="form-group">
                 <label>Surveyor pay (£)</label>
@@ -1191,7 +1198,7 @@ function openEditDetails() {
       <div class="modal-title">Edit job details</div>
       <div class="modal-sub">Changes apply to this job only.${job.customer ? ` To change the customer's own record, <a href="client-detail.html?id=${job.customer.id}">edit the customer</a>.` : ''}</div>
       <div class="two">${f('reference', 'Reference', job.reference)}
-        <div class="form-group"><label>Survey type</label><select class="form-control" id="ej_type">${typeOpts}</select></div></div>
+        <div class="form-group"><label>Survey type</label><select class="form-control" id="ej_type" onchange="document.getElementById('ej_decayBox').hidden = this.value !== 'decay_detection'">${typeOpts}</select></div></div>
       <div class="kv-group" style="margin:10px 0 4px;">Site</div>
       ${f('street', 'Street address', site.street)}
       <div class="two">${f('city', 'Town / city', site.city)}${f('postcode', 'Postcode', site.pc)}</div>
@@ -1209,6 +1216,21 @@ function openEditDetails() {
       <div class="two">${f('bill_name', 'Name', job.billing_contact_name)}${f('bill_email', 'Email(s)', job.billing_contact_email)}</div>
       <div class="form-group"><label>Invoice address</label><textarea class="form-control" id="ej_bill_addr" rows="2">${escapeHtml(job.billing_address || '')}</textarea></div>
       ${f('report_to', 'Report addressed to', job.report_addressee_name)}
+      ${f('po', 'PO number (if the client gave one)', job.po_number)}
+      <div class="kv-group" style="margin:10px 0 4px;">Dates</div>
+      <div class="two">
+        <div class="form-group"><label>Requested survey date</label><input type="date" class="form-control" id="ej_reqdate" value="${ejv(job.requested_survey_date)}"><div class="hint">The date the client asked for, if any.</div></div>
+        <div class="form-group"><label>Not before</label><input type="date" class="form-control" id="ej_notbefore" value="${ejv(job.not_before)}"><div class="hint">Surveyors only see the job ${quotePricing?.notBeforeRevealDays ?? 14} days before this date.</div></div>
+      </div>
+      <div id="ej_decayBox" ${curType === 'decay_detection' ? '' : 'hidden'}>
+        <div class="kv-group" style="margin:10px 0 4px;">Decay detection</div>
+        <div class="two">
+          <div class="form-group"><label>Number of trees</label><input type="number" min="1" step="1" class="form-control" id="ej_decayTrees" value="${ejv(job.decay_tree_count)}"></div>
+          <div class="form-group"><label>What the client wants</label><select class="form-control" id="ej_decayOpt">
+            ${DECAY_OPTIONS.map(([v, l]) => `<option value="${v}" ${(job.decay_option || 'testing') === v ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select></div>
+        </div>
+        <div class="hint">Changing these doesn't change the price: use Edit on Financials, then Fill figures.</div>
+      </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="closeEditDetails()" style="flex:1;justify-content:center;">Cancel</button>
         <button class="btn btn-primary" id="ejSave" onclick="saveEditDetails()" style="flex:2;justify-content:center;">Save changes</button>
@@ -1237,7 +1259,14 @@ async function saveEditDetails() {
     bill_to: document.getElementById('ej_bill_to').value || null,
     billing_contact_name: g('bill_name'), billing_contact_email: g('bill_email'),
     billing_address: g('bill_addr'), report_addressee_name: g('report_to'),
+    po_number: g('po'),
+    requested_survey_date: g('reqdate'), not_before: g('notbefore'),
   };
+  if (jobUpd.survey_type === 'decay_detection') {
+    const n = parseInt(g('decayTrees'), 10);
+    jobUpd.decay_tree_count = n > 0 ? n : null;
+    jobUpd.decay_option = g('decayOpt') || 'testing';
+  }
   const postcodeChanged = (postcode || '') !== (job.site_postcode || '');
   if (postcodeChanged) { jobUpd.site_lat = null; jobUpd.site_lng = null; }   // re-geocoded below
   const btn = document.getElementById('ejSave'); btn.disabled = true; btn.textContent = 'Saving...';
@@ -1265,11 +1294,12 @@ async function saveEditDetails() {
 
 
 // Urgency fee edited in the financials form: move the total by the same amount.
-function finSurchargeChanged(el) {
-  const prev = Number(el.dataset.prev) || 0, now = Number(el.value) || 0;
+function finSurchargeChanged() {
+  const wrap = document.getElementById('finSurchargeWrap');
+  const prev = Number(wrap.dataset.prev) || 0, now = urgencyFeeValue('finSurcharge');
   const agreed = document.getElementById('finAgreed');
   if (agreed.value !== '') agreed.value = Math.round((Number(agreed.value) - prev + now) * 100) / 100;
-  el.dataset.prev = now;
+  wrap.dataset.prev = now;
 }
 
 // Drag-the-pin editor for the site location.
@@ -1288,7 +1318,30 @@ function movePin() {
 async function updateStates() {
   const urgency_state = document.getElementById('urgencySelect').value;
   const dispatch_state = document.getElementById('dispatchSelect').value;
+
+  // "Allocated" needs a surveyor. Setting it here with nobody on the job sent
+  // "Job Allocated to Unassigned" emails (TH 6834, TH 6850, 2 Dec 2026).
+  if (dispatch_state === 'orange' && job.dispatch_state !== 'orange' && !job.surveyor_id) {
+    if (job.allocated_surveyor_id) {
+      const sv = await dbGet('surveyors', { 'id': `eq.${job.allocated_surveyor_id}`, 'select': 'full_name', 'limit': 1 }).catch(() => []);
+      const name = sv?.[0]?.full_name || 'the surveyor';
+      if (!confirm(`Accept this job on ${name}'s behalf?\n\nUse this when they can't accept it in the app. Their pay is worked out as if they had accepted it.`)) return;
+      try {
+        await supabaseRequest('rpc/claim_job', { method: 'POST', body: JSON.stringify({ p_job_id: jobId, p_surveyor_id: job.allocated_surveyor_id }) });
+        showToast(`Accepted for ${name}`);
+        await loadJob();
+      } catch (e) { showToast('Error: ' + e.message, 'error'); }
+      return;
+    }
+    showToast('Pick a surveyor first: use "Allocate to Surveyor". The stage turns Allocated when they accept.', 'error');
+    return;
+  }
+
   const updates = { urgency_state, dispatch_state };
+  // Archived here hides it from the jobs list and dashboard like a declined
+  // quote; moving it out of Archived brings it back (Trevor, 2 Dec 2026).
+  if (dispatch_state === 'archived') updates.is_archived = true;
+  else if (job.dispatch_state === 'archived' || job.is_archived) updates.is_archived = false;
   // Urgency is the enquiry-form deadline option: changing it moves the
   // deadline tier and restarts the SLA from today (same rule as the form).
   const tier = URGENCY_TIERS[urgency_state];
@@ -1716,14 +1769,14 @@ async function submitPaid() {
 
 // Trevor's two office to-dos, shown from the moment the job exists. The
 // database matters most: nothing can happen until it reaches the surveyor.
-// Once created he records whether it came from the digital plan or a JPEG
-// (then it's still awaiting the digital plan).
+// Database options are Trevor's (2 Dec 2026): To do / N/A / Done with JPEG /
+// Done with JPEG and DXF. Only "To do" is outstanding.
 function renderProgress() {
   const v = databaseValue(job);
-  const todo = v === '' || v === 'jpeg';
+  const todo = v === '';
   const dbHint = v === ''
     ? (job.surveyor_id ? 'A surveyor has the job and is waiting for it.' : 'Do this first. Nothing can happen until it goes to the surveyor.')
-    : v === 'jpeg' ? 'Made from a JPEG. Switch to Digital plan once the digital plan arrives and the database is updated.' : '';
+    : '';
   const drafted = !!job.report_drafted;
   return `
     <div class="form-group" style="margin-bottom:8px;">
@@ -1732,7 +1785,7 @@ function renderProgress() {
       <select class="form-control" id="dbSelect" onchange="setDatabase(this.value)"
         style="${todo ? 'border-color:#f59e0b;background:#fffbeb;color:#92400e;font-weight:600;' : ''}">
         ${DATABASE_OPTIONS.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}
-        ${v === 'created' ? '<option value="created" selected>Created (plan not recorded)</option>' : ''}
+        ${v === 'created' ? '<option value="created" selected>Done</option>' : ''}
       </select>
       ${dbHint ? `<div class="hint" style="margin:4px 0 0;">${dbHint}</div>` : ''}
     </div>
@@ -2117,15 +2170,12 @@ function toggleAccessEditor() {
 }
 
 async function saveAccessNotes() {
+  // The old "location tag" box was removed from this editor; reading it threw
+  // before the save ran, so Save silently did nothing (Trevor, 2 Dec 2026).
   const text = document.getElementById('accessText').value.trim();
-  const tag  = document.getElementById('locationTag').value.trim();
   try {
-    await dbUpdate('jobs', `id=eq.${jobId}`, {
-      site_access_notes: text || null,
-      site_location_tag: tag  || null,
-    });
+    await dbUpdate('jobs', `id=eq.${jobId}`, { site_access_notes: text || null });
     job.site_access_notes = text || null;
-    job.site_location_tag = tag  || null;
     showToast('Site access details saved');
     renderJob();
   } catch (e) { showToast('Error: ' + e.message, 'error'); }
@@ -2252,9 +2302,15 @@ async function fillFromBand() {
     const perBand = Number(st[0].hours_per_band) || 0;
     const reportHours = Number(st[0].report_hours) || 0;
     const msgs = [];
-    if (document.getElementById('finDoPrice').checked) {
+    if (document.getElementById('finDoPrice').checked && job.survey_type === 'decay_detection') {
+      // Decay detection is priced per tree, not by band (Settings > Decay detection prices).
+      const p = quotePricing || await loadQuotePricing();
+      const travel = Number(enquiry?.travel_cost) || 0;
+      document.getElementById('finAgreed').value = Math.round((decayBasePrice(p, job.decay_tree_count || 1, job.decay_option || 'testing') + travel + urgencyFeeValue('finSurcharge')) * 100) / 100;
+      msgs.push('price (decay detection, ' + (job.decay_tree_count || 1) + ' trees)');
+    } else if (document.getElementById('finDoPrice').checked) {
       const rate = Number(ps?.[0]?.thac_hourly_rate) || 100;
-      const surcharge = parseFloat(document.getElementById('finSurcharge').value) || 0;
+      const surcharge = urgencyFeeValue('finSurcharge');
       const travel = Number(enquiry?.travel_cost) || 0;
       document.getElementById('finAgreed').value = Math.round((reportHours + perBand * band) * rate + travel + surcharge);
       msgs.push('price');
@@ -2265,7 +2321,7 @@ async function fillFromBand() {
         showToast('No surveyor on the job yet, so pay is unchanged', 'error');
       } else {
         // Plus the surveyor's share of the urgency fee, as claim_job does.
-        const fee = parseFloat(document.getElementById('finSurcharge').value) || 0;
+        const fee = urgencyFeeValue('finSurcharge');
         const share = fee * (Number(ps?.[0]?.surveyor_urgency_share_pct ?? 25) / 100);
         document.getElementById('finSurveyor').value = Math.round(((1 + perBand * band) * payRate + share) * 100) / 100;
         msgs.push('pay');
@@ -2296,7 +2352,7 @@ async function saveFinancials() {
   // and urgency_surcharge can't be null, so Save failed: Trevor, 30 Nov).
   const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
   const agreed_amount       = num('finAgreed');
-  const urgency_surcharge   = num('finSurcharge') ?? 0;
+  const urgency_surcharge   = urgencyFeeValue('finSurcharge');
   const surveyor_pay_amount = num('finSurveyor');
 
   // A pay figure typed by hand is kept when a surveyor claims the job

@@ -61,17 +61,23 @@ serve(async () => {
     const nowIso = new Date().toISOString();
 
     // ---- 1. New jobs available ----
-    const settings = (await get('pricing_settings?select=first_pick_hours&limit=1'))[0];
+    const settings = (await get('pricing_settings?select=first_pick_hours,not_before_reveal_days&limit=1'))[0];
+    const revealDays = Number(settings?.not_before_reveal_days ?? 14);
     const windowHours = Number(settings?.first_pick_hours ?? 0);
     const surveyors: any[] = await get(
-      'surveyors?select=id,full_name,email,first_pick,expo_push_token,home_lat,home_lng,radius_miles&is_active=eq.true&is_paused=eq.false&email=not.is.null');
+      'surveyors?select=id,full_name,email,first_pick,does_decay_detection,expo_push_token,home_lat,home_lng,radius_miles&is_active=eq.true&is_paused=eq.false&email=not.is.null');
     const jobs: any[] = await get(
-      'jobs?select=id,reference,survey_type,site_postcode,site_lat,site_lng,sla_deadline,deadline_tier,red_at,first_pick_alerted_at,surveyors_alerted_at' +
+      'jobs?select=id,reference,survey_type,site_postcode,site_lat,site_lng,sla_deadline,deadline_tier,red_at,first_pick_alerted_at,surveyors_alerted_at,not_before' +
       '&dispatch_state=eq.red&surveyor_id=is.null&allocated_surveyor_id=is.null&is_archived=not.eq.true' +
       '&surveyors_alerted_at=is.null&site_lat=not.is.null&site_lng=not.is.null');
 
     for (const j of jobs) {
+      // "Not before" jobs stay hidden until revealDays before the date (Trevor,
+      // 1 Dec 2026); alert when they appear, not before.
+      if (j.not_before && new Date(j.not_before).getTime() - revealDays * 86400000 > Date.now()) continue;
       const covering = surveyors.filter(s =>
+        // Decay detection jobs only go to surveyors who do it (Trevor, 30 Nov 2026).
+        (j.survey_type !== 'decay_detection' || s.does_decay_detection) &&
         s.home_lat != null && s.home_lng != null && s.radius_miles != null &&
         miles(Number(s.home_lat), Number(s.home_lng), Number(j.site_lat), Number(j.site_lng)) <= Number(s.radius_miles));
       const firstPickers = covering.filter(s => s.first_pick);
