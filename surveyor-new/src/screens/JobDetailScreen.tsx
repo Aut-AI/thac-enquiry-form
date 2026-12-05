@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import StatusDot from '../components/StatusDot';
 import NDAModal from './NDAModal';
 import { loadPayContext, payFor } from '../lib/pay';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 
 type RouteProps = RouteProp<RootStackParamList, 'JobDetail'>;
 
@@ -94,6 +95,9 @@ export default function JobDetailScreen() {
   const [payAmount,  setPayAmount]  = useState<number | null>(null);
   const [timeRemaining, setTimeRemaining] = useState<string | null>(null);
   const [showNDA, setShowNDA] = useState(false);
+  // iOS shows the calendar in the card; Android opens its own dialog.
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [pickerDate, setPickerDate] = useState<Date>(new Date());
 
   useEffect(() => { loadData(); }, []);
 
@@ -312,6 +316,42 @@ export default function JobDetailScreen() {
     ]);
   }
 
+  // Survey date (Trevor, 4 Dec 2026): the surveyor enters the date agreed
+  // with the client, so the office doesn't have to. Stored as a plain date.
+  function openDatePicker() {
+    const initial = job?.survey_date ? new Date(job.survey_date.slice(0, 10) + 'T12:00:00') : new Date();
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: initial,
+        mode: 'date',
+        onChange: (event, date) => { if (event.type === 'set' && date) askSurveyDateConfirmed(date); },
+      });
+    } else {
+      setPickerDate(initial);
+      setDatePickerOpen(true);
+    }
+  }
+
+  function askSurveyDateConfirmed(date: Date) {
+    const pretty = date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    Alert.alert('Survey date', `${pretty}\n\nHas the client confirmed this date?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Not yet', onPress: () => saveSurveyDate(date, false) },
+      { text: 'Confirmed', onPress: () => saveSurveyDate(date, true) },
+    ]);
+  }
+
+  async function saveSurveyDate(date: Date, confirmed: boolean) {
+    const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const { error } = await supabase.from('jobs')
+      .update({ survey_date: ymd, survey_date_confirmed: confirmed })
+      .eq('id', jobId);
+    setDatePickerOpen(false);
+    if (error) { Alert.alert('Error', error.message); return; }
+    Alert.alert('Saved', confirmed ? 'Survey date saved as confirmed. The office can see it.' : 'Survey date saved as proposed. Set it again once the client confirms.');
+    loadData();
+  }
+
   async function saveNotes() {
     setSavingNotes(true);
     const { error } = await supabase.from('jobs').update({ surveyor_notes: notes }).eq('id', jobId);
@@ -325,6 +365,7 @@ export default function JobDetailScreen() {
 
   const isMine = job.surveyor_id === surveyorId;
   const isAvailable = job.dispatch_state === 'red';
+  const canSetSurveyDate = job.dispatch_state === 'orange';
 
   return (
     <ScrollView style={s.container} contentContainerStyle={{ padding: 16, gap: 12 }}>
@@ -482,14 +523,42 @@ export default function JobDetailScreen() {
         <Text style={{padding: 16, color: '#999', fontSize: 12}}><Ionicons name="location-outline" size={13} color="#999" /> No parking location set</Text>
       ) : null}
 
-      {/* Survey Date */}
-      {job.survey_date ? (
+      {/* Survey Date: the surveyor sets it on their own job until the survey is done */}
+      {job.survey_date || (isMine && canSetSurveyDate) ? (
         <View style={s.card}>
           <Text style={s.sectionTitle}>Survey Date</Text>
-          <Text style={s.body}>
-            {new Date(job.survey_date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            {' '}{job.survey_date_confirmed ? <><Ionicons name="checkmark-circle-outline" size={13} color="#16a34a" /> Confirmed</> : <><StatusDot color="orange" size={11} /> Proposed</>}
-          </Text>
+          {job.survey_date ? (
+            <Text style={s.body}>
+              {new Date(job.survey_date.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              {' '}{job.survey_date_confirmed ? <><Ionicons name="checkmark-circle-outline" size={13} color="#16a34a" /> Confirmed</> : <><StatusDot color="orange" size={11} /> Proposed</>}
+            </Text>
+          ) : (
+            <Text style={[s.body, { color: '#6b7280' }]}>Not set yet. Add it once you've agreed a date with the client.</Text>
+          )}
+          {isMine && canSetSurveyDate && Platform.OS !== 'android' && datePickerOpen ? (
+            <View style={{ marginTop: 8 }}>
+              <DateTimePicker
+                value={pickerDate}
+                mode="date"
+                display="inline"
+                themeVariant="light"
+                accentColor="#1a3c2e"
+                onChange={(_e, d) => { if (d) setPickerDate(d); }}
+              />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity style={[s.saveBtn, { flex: 1, backgroundColor: '#f3f4f6' }]} onPress={() => setDatePickerOpen(false)}>
+                  <Text style={[s.saveBtnText, { color: '#374151' }]}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.saveBtn, { flex: 1 }]} onPress={() => askSurveyDateConfirmed(pickerDate)}>
+                  <Text style={s.saveBtnText}>Use this date</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : isMine && canSetSurveyDate ? (
+            <TouchableOpacity style={[s.saveBtn, { marginTop: 10 }]} onPress={openDatePicker}>
+              <Text style={s.saveBtnText}><Ionicons name="calendar-outline" size={14} color="#1a3c2e" /> {job.survey_date ? 'Change survey date' : 'Set survey date'}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 

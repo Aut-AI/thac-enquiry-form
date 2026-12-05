@@ -3,7 +3,7 @@
     "name": "Heaps Arboriculture Surveyors",
     "slug": "surveyor-new",
     "owner": "aut-ai",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -51,7 +51,8 @@
           "color": "#1a3c2e",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "eas": {
