@@ -1925,6 +1925,7 @@ async function submitToSupabase(payload, email) {
       const enquiry = await response.json();
       const ref = enquiry?.job_number || 'TH —';
       showSuccess(ref, email);
+      notifyHostPage(payload, enquiry);
     } else {
       const err = await response.json().catch(() => null);
       alert(err?.error && response.status !== 500 ? err.error : 'Submission failed. Please try again.');
@@ -1935,6 +1936,27 @@ async function submitToSupabase(payload, email) {
   } catch (err) {
     alert('Submission failed. Please try again.');
   }
+}
+
+// GA4 conversion tracking (Trevor, 4 Dec 2026). The form is iframed on
+// heapsarboriculture.co.uk/get-a-quote/, where GA4 can't see inside it, so
+// after a successful save tell the host page; a listener there fires GA4's
+// generate_lead event in the visitor's own session (so Google Ads can credit
+// the ad click). Only those two origins receive it, it never carries personal
+// details, and it does nothing when the form is opened directly.
+const HOST_PAGE_ORIGINS = ['https://www.heapsarboriculture.co.uk', 'https://heapsarboriculture.co.uk'];
+function notifyHostPage(payload, enquiry) {
+  if (window.parent === window) return;
+  const price = Number(enquiry?.quoted_price ?? payload?.quoted_price);
+  const msg = {
+    type: 'thac_quote_submitted',
+    value: Number.isFinite(price) ? price : 0,
+    currency: 'GBP',
+    survey_type: payload?.survey_type || null,
+  };
+  HOST_PAGE_ORIGINS.forEach(origin => {
+    try { window.parent.postMessage(msg, origin); } catch (e) { /* not our host page */ }
+  });
 }
 
 function showSuccess(ref, email) {

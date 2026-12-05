@@ -286,7 +286,9 @@ serve(async (req) => {
       }
     }
 
-    return jsonResponse({ id: enquiry.id, job_number: enquiry.job_number });
+    // quoted_price: the price as saved (travel included); the form passes it to
+    // the website's GA4 as the lead value (Trevor, 4 Dec 2026).
+    return jsonResponse({ id: enquiry.id, job_number: enquiry.job_number, quoted_price: enquiry.quoted_price ?? null });
   } catch (err) {
     console.error("submit-enquiry error:", err);
     return jsonResponse({ error: err.message }, 500);
