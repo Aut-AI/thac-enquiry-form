@@ -7,6 +7,9 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/thac.css">
 <style>
+  /* Settings, sectioned (Nick, 6 Dec 2026: the single page had grown too long).
+     Left: section menu (tabs on narrow screens). Right: one section at a time,
+     cards with a footer save button that lights up when the card has changes. */
   .pricing-input {
     padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px;
     font-size: 14px; font-family: inherit; width: 100%; box-sizing: border-box;
@@ -14,7 +17,51 @@
   .pricing-table-wrapper { max-height: 460px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; }
   .pricing-table-wrapper .data-table { margin: 0; }
   .pricing-table-wrapper thead th { position: sticky; top: 0; background: #f9fafb; z-index: 1; }
-  .field-hint { font-size: 12px; color: #999; margin-top: 6px; }
+  .field-hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.45; }
+
+  .set-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .set-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 8px; }
+  .set-nav a { display: block; padding: 9px 12px; border-radius: 8px; color: var(--text); text-decoration: none; }
+  .set-nav a .t { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .set-nav a .d { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+  .set-nav a:hover { background: var(--bg); }
+  .set-nav a.active { background: var(--green-pale); }
+  .set-nav a.active .t { color: var(--green-dark); }
+  .set-nav .dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); display: none; }
+  .set-nav a.dirty .dirty-dot { display: inline-block; }
+
+  .set-section { display: none; }
+  .set-section.active { display: block; }
+  .set-head { margin: 2px 0 14px; }
+  .set-head h2 { font-size: 20px; margin: 0 0 4px; color: var(--green-dark); }
+  .set-head p { margin: 0; color: var(--text-muted); font-size: 14px; max-width: 70ch; }
+
+  .set-card { margin-bottom: 16px; }
+  .set-card .card-title { margin-bottom: 4px; }
+  .set-card > .card-title + .field-hint { margin: 0 0 16px; }
+  .set-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 24px; }
+  .set-field label { display: block; font-weight: 600; font-size: 13px; color: var(--text); margin-bottom: 6px; }
+  .set-input { display: flex; align-items: center; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; max-width: 220px; }
+  .set-input:focus-within { border-color: var(--green-light); box-shadow: 0 0 0 3px var(--green-pale); }
+  .set-input input { border: 0; outline: 0; padding: 9px 10px; font: inherit; font-size: 15px; width: 100%; min-width: 0; background: transparent; }
+  .set-input .affix { padding: 0 10px; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
+  .set-input .affix.pre { padding-right: 0; font-weight: 600; color: var(--text); }
+  .set-sub { font-weight: 600; font-size: 14px; margin: 18px 0 8px; }
+  .set-example { margin-top: 16px; padding: 10px 12px; background: var(--bg); border-radius: 8px; font-size: 13px; color: var(--text); }
+
+  .set-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 18px;
+    padding-top: 14px; border-top: 1px solid #eef2ef; }
+  .set-foot .state { font-size: 13px; color: var(--text-muted); margin-right: auto; }
+  .set-card.dirty .set-foot .state { color: var(--amber); font-weight: 600; }
+  .set-card:not(.dirty) .set-foot .btn-primary { opacity: .55; }
+
+  @media (max-width: 900px) {
+    .set-layout { grid-template-columns: minmax(0, 1fr); }
+    .set-nav { position: static; flex-direction: row; overflow-x: auto; padding: 6px; }
+    .set-nav a { flex: none; }
+    .set-nav a .d { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -39,221 +86,159 @@ async function init() {
         <div class="topbar-title">Settings</div>
       </div>
       <div class="page-body">
-        <div class="card">
-          <div class="card-title">Pricing Rates</div>
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              THAC Hourly Rate (Customer Quote)
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="thacRate" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">/hour</span>
+        <div class="set-layout">
+          <nav class="set-nav" id="setNav" aria-label="Settings sections">
+            ${SECTIONS.map(x => `<a href="#${x.id}" data-sec="${x.id}"><span class="t">${x.title}<span class="dirty-dot" title="Unsaved changes"></span></span><span class="d">${x.desc}</span></a>`).join('')}
+          </nav>
+          <div>
+
+        <!-- ===== Quote prices ===== -->
+        <section class="set-section" id="sec-prices">
+          ${sectionHead('prices')}
+          <div class="card set-card" data-save="saveRate">
+            <div class="card-title">Hourly rate</div>
+            <div class="field-hint">Customer quotes are hours &times; this rate. Each surveyor's own pay rate is set on their profile.</div>
+            <div class="set-fields">
+              ${numField('thacRate', 'THAC hourly rate', { pre: '£', post: 'per hour', step: '0.01' })}
             </div>
-            <div class="field-hint">Used to calculate customer quotes in the public enquiry form. Each surveyor's individual hourly rate is set on their profile.</div>
+            ${saveFoot('Save rate')}
           </div>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              First Pick Window
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <input type="number" id="firstPickHours" step="0.25" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">hours</span>
+          <div class="card set-card" data-save="saveSurveyTypes">
+            <div class="card-title">Survey type hours</div>
+            <div class="field-hint">
+              Mirrors the "Survey and Report costs Matrix" spreadsheet. A quote's hours = report hours (once per job)
+              + on-site hours &times; tree-count band (1&ndash;20 trees = 1, 21&ndash;40 = 2, &hellip; 81&ndash;100 = 5), then &times; the hourly rate.
+              Travel is added on top (Travel areas section).
             </div>
-            <div class="field-hint">When a job becomes available, surveyors marked "First pick" on their profile get it to themselves for this long, then it opens to everyone in coverage. Next-working-day jobs are never held back. Set to 0 to switch first pick off.</div>
+            <div class="set-sub">On-site survey time (hours per 20-tree band)</div>
+            <div id="surveyTypesOnsite"></div>
+            <div class="set-sub">Report writing time (flat hours)</div>
+            <div id="surveyTypesReport"></div>
+            ${saveFoot('Save survey type hours')}
           </div>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Surveyor Share of the Urgency Fee
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <input type="number" id="urgencySharePct" step="1" min="0" max="100" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">%</span>
+          <div class="card set-card" data-save="saveDecayPrices">
+            <div class="card-title">Decay detection prices</div>
+            <div class="field-hint">Priced per tree, not by tree band. Travel and any urgency fee are added on top. All excl. VAT.</div>
+            <div class="set-fields">
+              ${numField('decayFirst', 'Testing: first tree', { pre: '£', post: 'per job', step: '0.01', hint: 'Testing and verbal advice, first tree.' })}
+              ${numField('decayExtra', 'Testing: each extra tree', { pre: '£', post: 'per tree', step: '0.01' })}
+              ${numField('decayReadings', 'Copies of the readings', { pre: '£', post: 'per tree', step: '0.01', hint: 'Added for every tree when the client wants the readings.' })}
+              ${numField('decayReportFirst', 'Full report: first tree', { pre: '£', post: 'per job', step: '0.01', hint: 'The report includes the readings.' })}
+              ${numField('decayReportExtra', 'Full report: each extra tree', { pre: '£', post: 'per tree', step: '0.01' })}
             </div>
-            <div class="field-hint">Added to the surveyor's pay when they claim a job. E.g. at 25%, a job with a £100 urgency fee pays the surveyor £25 extra. Pay you type on a job by hand is used as it is. Set to 0 to switch off.</div>
+            <div class="set-example" id="decayExample"></div>
+            ${saveFoot('Save decay detection prices')}
           </div>
 
-
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Show "Not before" jobs to surveyors
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              
-              <input type="number" id="notBeforeDays" step="1" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">days before</span>
+          <div class="card set-card" data-save="saveQuoteLinks">
+            <div class="card-title">Quote links</div>
+            <div class="field-hint">Quote links are made on the Quote Links page.</div>
+            <div class="set-fields">
+              ${numField('quoteValidMonths', 'Quote links stay valid for', { post: 'months', step: '1', hint: 'How long the customer can accept a link at the price it shows.' })}
             </div>
-            <div class="field-hint">A job with a "Not before" date stays hidden from surveyors (and out of the job alerts) until this many days before that date. The office always sees it.</div>
+            ${saveFoot('Save')}
+          </div>
+        </section>
+
+        <!-- ===== Turnaround ===== -->
+        <section class="set-section" id="sec-turnaround">
+          ${sectionHead('turnaround')}
+          <div class="card set-card" data-save="saveSurcharges">
+            <div class="card-title">New surveys</div>
+            <div class="field-hint">The surcharge is added to the base quote for a faster turnaround. Untick <strong>Available</strong> to grey an option out on the website form.</div>
+            <div id="surchargesTable"></div>
+            <div class="set-sub"><label for="deadlineNotice">Message to customers</label></div>
+            <textarea id="deadlineNotice" class="pricing-input" rows="3" maxlength="500"
+              placeholder="e.g. Due to high demand, our 3 and 5 day options are temporarily unavailable. We expect to reopen them in November."></textarea>
+            <div class="field-hint">Shown under the turnaround options on the website form. Leave blank to show nothing.</div>
+            ${saveFoot('Save turnaround options')}
           </div>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Quote links stay valid for
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              
-              <input type="number" id="quoteValidMonths" step="1" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">months</span>
+          <div class="card set-card" data-save="saveRequestOptions">
+            <div class="card-title">Amend / complete a report</div>
+            <div class="field-hint">For the form you send regular clients. The surcharge is added to the amendment or report cost. Untick <strong>Available</strong> while you're busy.</div>
+            <div id="requestOptionsTable"></div>
+            ${saveFoot('Save report request options')}
+          </div>
+        </section>
+
+        <!-- ===== Travel areas ===== -->
+        <section class="set-section" id="sec-travel">
+          ${sectionHead('travel')}
+          <div class="card set-card" data-save="saveTravelAreas">
+            <div class="card-title">Travel cost areas</div>
+            <div class="field-hint">
+              Travel cost per postcode area, and the note customers see for £400/£500 areas (e.g. "consider a local consultant").
+              This decides who can submit an enquiry: an area not listed here is out of area.
             </div>
-            <div class="field-hint">How long a quote link you send from the Quotes page can be accepted at the price it shows.</div>
+            <div id="travelAreasTable"></div>
+            ${saveFoot('Save travel cost areas')}
           </div>
-          <button class="btn btn-primary" onclick="saveSettings()" style="margin-top: 12px;">
-            Save Settings
-          </button>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="card-title">Decay Detection Prices</div>
-          <div class="field-hint" style="margin-bottom: 16px;">
-            Decay detection (currently with a Resistograph) is priced per tree, not by tree band. Travel and any urgency fee are added on top.
-            E.g. 3 trees with a report = first tree + 2 &times; extra tree, + report first tree + 2 &times; report extra tree. All excl. VAT.
-          </div>
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Testing: first tree
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="decayFirst" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">per job</span>
+        <!-- ===== Surveyors & jobs ===== -->
+        <section class="set-section" id="sec-surveyors">
+          ${sectionHead('surveyors')}
+          <div class="card set-card" data-save="saveJobRules">
+            <div class="card-title">Who sees jobs, and pay</div>
+            <div class="field-hint">To see who can see a particular job and why, open the job: "Who can see this job".</div>
+            <div class="set-fields">
+              ${numField('firstPickHours', 'First pick window', { post: 'hours', step: '0.25', hint: 'Surveyors marked "First pick" get a new job near them to themselves for this long, then it opens to everyone in range. Next-working-day jobs are never held. 0 switches it off.' })}
+              ${numField('notBeforeDays', 'Show "Not before" jobs', { post: 'days before', step: '1', hint: 'A job with a "Not before" date stays hidden from surveyors, and out of job alerts, until this many days before. The office always sees it.' })}
+              ${numField('urgencySharePct', 'Surveyor share of the urgency fee', { post: '%', step: '1', max: '100', hint: 'Added to pay when a surveyor accepts a job, e.g. 25% of a £100 fee = £25. Pay typed on a job by hand is used as it is. 0 switches it off.' })}
             </div>
-            <div class="field-hint">Testing and verbal advice, first tree.</div>
+            ${saveFoot('Save')}
           </div>
+        </section>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Testing: each extra tree
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="decayExtra" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">per tree</span>
+        <!-- ===== Alert emails ===== -->
+        <section class="set-section" id="sec-alerts">
+          ${sectionHead('alerts')}
+          <div class="card set-card" data-save="saveAlertSettings">
+            <div class="card-title">Alert emails</div>
+            <div class="field-hint">Who the CRM emails when something happens: a new enquiry, a quote accepted, a job claimed and so on.</div>
+            <div class="set-field" style="max-width:520px;">
+              <label for="alertEmails">Send every alert to</label>
+              <input type="text" id="alertEmails" class="pricing-input" placeholder="you@example.com">
+              <div class="field-hint">Several addresses are fine: separate them with commas.</div>
             </div>
-            <div class="field-hint"></div>
-          </div>
-
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Copies of the readings
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="decayReadings" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">per tree</span>
+            <div class="set-field" style="max-width:520px;margin-top:16px;">
+              <label for="alertExtraEmail">Also send some alerts to</label>
+              <input type="text" id="alertExtraEmail" class="pricing-input" placeholder="e.g. your Gmail address (optional)">
+              <div class="field-hint" style="margin-bottom:10px;">This address only gets the alerts ticked below.</div>
             </div>
-            <div class="field-hint">Added for every tree when the client wants copies of the readings.</div>
+            <div id="alertExtraTypes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 16px;"></div>
+            ${saveFoot('Save alert emails')}
           </div>
+        </section>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Full report: first tree
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="decayReportFirst" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">per job</span>
-            </div>
-            <div class="field-hint">Added when the client wants a full report (the report includes the readings).</div>
+        <!-- ===== Data ===== -->
+        <section class="set-section" id="sec-data">
+          ${sectionHead('data')}
+          <div class="card set-card">
+            <div class="card-title">Work log (historic spreadsheet)</div>
+            <div class="field-hint">Search it from Work Log in the left-hand menu, or the Work log button on any job page. Re-import to replace it with a newer spreadsheet.</div>
+            <a class="btn btn-secondary" href="import-worklog.html">Import work log</a>
           </div>
+        </section>
 
-          <div style="margin-bottom: 20px;">
-            <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;">
-              Full report: each extra tree
-            </label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <span style="font-size: 18px; font-weight: 600; color: #1a1a1a;">£</span>
-              <input type="number" id="decayReportExtra" step="0.01" min="0" style="flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px;">
-              <span style="font-size: 14px; color: #666;">per tree</span>
-            </div>
-            <div class="field-hint"></div>
           </div>
-
-          <button class="btn btn-primary" onclick="saveDecayPrices()" style="margin-top: 12px;">
-            Save Decay Detection Prices
-          </button>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Survey Type Hours</div>
-          <div class="field-hint" style="margin-bottom: 16px;">
-            Mirrors the "Survey and Report costs Matrix" spreadsheet. A quote's hours = Report Hours (flat, once per job)
-            + On-Site Hours &times; tree-count band (1&ndash;5: 1&ndash;20 trees = 1, 21&ndash;40 = 2, ... 81&ndash;100 = 5).
-            Hours are multiplied by the hourly rate above. Travel is added separately (see Travel Cost Areas below).
-          </div>
-          <div class="card-subtitle" style="font-weight:600; margin:8px 0 6px;">1. On-site survey time (hours per 20-tree band)</div>
-          <div id="surveyTypesOnsite"></div>
-          <div class="card-subtitle" style="font-weight:600; margin:20px 0 6px;">2. Report writing time (flat hours)</div>
-          <div id="surveyTypesReport"></div>
-          <button class="btn btn-primary" onclick="saveSurveyTypes()" style="margin-top: 16px;">
-            Save Survey Type Hours
-          </button>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Turnaround Options</div>
-          <div class="field-hint" style="margin-bottom: 16px;">
-            The surcharge is added on top of the base quote for faster turnaround. Untick <strong>Available</strong> to grey an option out on the public form
-            for new surveys so customers can't pick it. (The amend / complete a report form has its own options, below.)
-          </div>
-          <div id="surchargesTable"></div>
-          <label style="display: block; margin: 20px 0 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;" for="deadlineNotice">
-            Message to customers
-          </label>
-          <textarea id="deadlineNotice" class="pricing-input" rows="3" maxlength="500"
-            placeholder="e.g. Due to high demand, our 3 and 5 day options are temporarily unavailable. We expect to reopen them in November."></textarea>
-          <div class="field-hint">Shown under the turnaround options on the public form. Leave blank to show nothing.</div>
-          <button class="btn btn-primary" onclick="saveSurcharges()" style="margin-top: 16px;">
-            Save Turnaround Options
-          </button>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Amend / Complete a Report: Turnaround</div>
-          <div class="field-hint" style="margin-bottom: 16px;">
-            For the amend or complete a report form you send to regular clients. The surcharge is added to the amendment or report cost.
-            Untick <strong>Available</strong> to grey an option out while you're busy.
-          </div>
-          <div id="requestOptionsTable"></div>
-          <button class="btn btn-primary" onclick="saveRequestOptions()" style="margin-top: 16px;">
-            Save Report Request Options
-          </button>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Alert Emails</div>
-          <div class="field-hint" style="margin-bottom: 16px;">Who the CRM emails when something happens (new enquiry, quote accepted, job claimed and so on).</div>
-          <label style="display: block; margin-bottom: 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;" for="alertEmails">Send every alert to</label>
-          <input type="text" id="alertEmails" class="pricing-input" placeholder="you@example.com">
-          <div class="field-hint">Several addresses are fine: separate them with commas.</div>
-          <label style="display: block; margin: 20px 0 8px; font-weight: 600; color: #666; text-transform: uppercase; font-size: 12px;" for="alertExtraEmail">Also send some alerts to</label>
-          <input type="text" id="alertExtraEmail" class="pricing-input" placeholder="e.g. your Gmail address (optional)">
-          <div class="field-hint" style="margin-bottom: 10px;">This address only gets the alerts ticked below.</div>
-          <div id="alertExtraTypes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 16px;"></div>
-          <button class="btn btn-primary" onclick="saveAlertSettings()" style="margin-top: 16px;">Save Alert Emails</button>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Work log (historic spreadsheet)</div>
-          <div class="field-hint" style="margin-bottom: 12px;">Search it from Work Log in the left-hand menu, or the Work log button on any job page. Re-import to replace it with a newer spreadsheet.</div>
-          <a class="btn btn-secondary" href="import-worklog.html">Import work log</a>
-        </div>
-
-        <div class="card">
-          <div class="card-title">Travel Cost Areas</div>
-          <div class="field-hint" style="margin-bottom: 16px;">
-            Postcode-area travel costs and the customer-facing note shown for £400/£500 areas (e.g. "consider a local consultant").
-            This is the live gate for who can submit an enquiry — an area not listed here is out of area.
-          </div>
-          <div id="travelAreasTable"></div>
-          <button class="btn btn-primary" onclick="saveTravelAreas()" style="margin-top: 16px;">
-            Save Travel Cost Areas
-          </button>
         </div>
       </div>
     </div>
   `;
+
+  showSection();
+  window.addEventListener('hashchange', showSection);
+  document.querySelectorAll('.set-card').forEach(card => {
+    const mark = () => setDirty(card, true);
+    card.addEventListener('input', mark);
+    card.addEventListener('change', mark);
+  });
+  ['decayFirst', 'decayExtra', 'decayReadings', 'decayReportFirst', 'decayReportExtra']
+    .forEach(id => document.getElementById(id).addEventListener('input', updateDecayExample));
 
   await loadSettings();
   await loadSurveyTypes();
@@ -261,6 +246,87 @@ async function init() {
   await loadRequestOptions();
   await loadTravelAreas();
   await loadAlertSettings();
+  updateDecayExample();
+  document.querySelectorAll('.set-card').forEach(c => setDirty(c, false));
+}
+
+// ---- Page structure: sections, fields, unsaved changes ----
+
+const SECTIONS = [
+  { id: 'prices',     title: 'Quote prices',     desc: 'Hourly rate, survey hours, decay, quote links', intro: 'What customers are quoted on the website form, in New job and on quote links.' },
+  { id: 'turnaround', title: 'Turnaround',       desc: 'Urgency options and fees',                      intro: 'The turnaround options customers can choose, what each adds to the price, and which are open right now.' },
+  { id: 'travel',     title: 'Travel areas',     desc: 'Travel cost by postcode area',                  intro: 'Travel added to quotes for each postcode area. Customers never see it as a separate line.' },
+  { id: 'surveyors',  title: 'Surveyors & jobs', desc: 'First pick, not before, urgency share',          intro: 'Rules for which surveyors see a job in the app and when, and their share of urgency fees.' },
+  { id: 'alerts',     title: 'Alert emails',     desc: 'Who gets CRM emails',                           intro: 'Where the CRM sends its notification emails.' },
+  { id: 'data',       title: 'Data',             desc: 'Work log import',                               intro: 'Imports and other data tools.' },
+];
+
+function sectionHead(id) {
+  const x = SECTIONS.find(s => s.id === id);
+  return `<div class="set-head"><h2>${x.title}</h2><p>${x.intro}</p></div>`;
+}
+
+function numField(id, label, o = {}) {
+  return `<div class="set-field">
+    <label for="${id}">${label}</label>
+    <div class="set-input">
+      ${o.pre ? `<span class="affix pre">${o.pre}</span>` : ''}
+      <input type="number" id="${id}" step="${o.step || 'any'}" min="0"${o.max ? ` max="${o.max}"` : ''} inputmode="decimal">
+      ${o.post ? `<span class="affix">${o.post}</span>` : ''}
+    </div>
+    ${o.hint ? `<div class="field-hint">${o.hint}</div>` : ''}
+  </div>`;
+}
+
+function saveFoot(label) {
+  return `<div class="set-foot"><span class="state">No changes</span>
+    <button type="button" class="btn btn-primary" onclick="saveCard(this)">${label}</button></div>`;
+}
+
+function showSection() {
+  const id = (location.hash || '').slice(1);
+  const cur = SECTIONS.some(x => x.id === id) ? id : 'prices';
+  document.querySelectorAll('.set-section').forEach(el => el.classList.toggle('active', el.id === 'sec-' + cur));
+  document.querySelectorAll('#setNav a').forEach(a => a.classList.toggle('active', a.dataset.sec === cur));
+}
+
+function setDirty(card, on) {
+  card.classList.toggle('dirty', on);
+  const st = card.querySelector('.set-foot .state');
+  if (st) st.textContent = on ? 'Unsaved changes' : 'No changes';
+  document.querySelectorAll('#setNav a').forEach(a => {
+    const sec = document.getElementById('sec-' + a.dataset.sec);
+    a.classList.toggle('dirty', !!sec?.querySelector('.set-card.dirty'));
+  });
+}
+
+// Each card's save function returns true once saved; the card then shows
+// "Saved" and stops warning about unsaved changes.
+async function saveCard(btn) {
+  const card = btn.closest('.set-card');
+  const fn = window[card.dataset.save];
+  if (typeof fn !== 'function') return;
+  btn.disabled = true;
+  try {
+    if (await fn()) {
+      setDirty(card, false);
+      card.querySelector('.set-foot .state').textContent = 'Saved';
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+window.addEventListener('beforeunload', e => {
+  if (document.querySelector('.set-card.dirty')) { e.preventDefault(); e.returnValue = ''; }
+});
+
+function updateDecayExample() {
+  const v = id => parseFloat(document.getElementById(id)?.value) || 0;
+  const p = { decay: { first: v('decayFirst'), extra: v('decayExtra'), readings: v('decayReadings'), reportFirst: v('decayReportFirst'), reportExtra: v('decayReportExtra') } };
+  const gbp = n => '£' + n.toLocaleString('en-GB', { maximumFractionDigits: 2 });
+  const el = document.getElementById('decayExample');
+  if (el) el.innerHTML = `Example, 3 trees: testing <b>${gbp(decayBasePrice(p, 3, 'testing'))}</b> · with readings <b>${gbp(decayBasePrice(p, 3, 'readings'))}</b> · with full report <b>${gbp(decayBasePrice(p, 3, 'report'))}</b> (before travel and urgency).`;
 }
 
 // ---- Alert emails (table alert_settings; read by the Edge Functions) ----
@@ -297,8 +363,8 @@ async function saveAlertSettings() {
   const emailOk = v => v.split(/[,;\s]+/).filter(Boolean).every(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   const main = document.getElementById('alertEmails').value.trim();
   const extra = document.getElementById('alertExtraEmail').value.trim();
-  if (!main || !emailOk(main)) { showToast('Enter at least one valid email address for every alert', 'error'); return; }
-  if (extra && !emailOk(extra)) { showToast('The "also send to" address doesn\'t look right', 'error'); return; }
+  if (!main || !emailOk(main)) { showToast('Enter at least one valid email address for every alert', 'error'); return false; }
+  if (extra && !emailOk(extra)) { showToast('The "also send to" address doesn\'t look right', 'error'); return false; }
   try {
     await dbUpdate('alert_settings', 'id=eq.1', {
       alert_emails: main,
@@ -306,7 +372,7 @@ async function saveAlertSettings() {
       extra_alerts: [...document.querySelectorAll('#alertExtraTypes input[data-alert]:checked')].map(c => c.dataset.alert),
       updated_at: new Date().toISOString(),
     });
-    showToast('Alert emails saved');
+    showToast('Alert emails saved'); return true;
   } catch (e) {
     showToast('Error saving: ' + e.message, 'error');
   }
@@ -331,40 +397,42 @@ async function loadSettings() {
   }
 }
 
-async function saveSettings() {
-  const thacRate = parseFloat(document.getElementById('thacRate').value);
-
-  if (!thacRate || thacRate <= 0) {
-    showToast('Please enter a valid positive rate', 'error');
-    return;
-  }
-
+// One save per card (sections, 6 Dec 2026). Each returns true once saved.
+async function savePricingSettings(patch, okMsg) {
   try {
-    const fpHours = parseFloat(document.getElementById('firstPickHours').value);
-    if (isNaN(fpHours) || fpHours < 0) {
-      showToast('First pick window must be 0 or more hours', 'error');
-      return;
-    }
-    const sharePct = parseFloat(document.getElementById('urgencySharePct').value);
-    if (isNaN(sharePct) || sharePct < 0 || sharePct > 100) {
-      showToast('Urgency share must be between 0 and 100%', 'error');
-      return;
-    }
-    const revealDays = parseInt(document.getElementById('notBeforeDays').value, 10);
-    const validMonths = parseInt(document.getElementById('quoteValidMonths').value, 10);
-    if (isNaN(revealDays) || revealDays < 0) { showToast('"Not before" days must be 0 or more', 'error'); return; }
-    if (!validMonths || validMonths < 1) { showToast('Quote links must stay valid for at least 1 month', 'error'); return; }
-    await dbUpdate('pricing_settings', 'id=eq.1', {
-      thac_hourly_rate: thacRate,
-      first_pick_hours: fpHours,
-      surveyor_urgency_share_pct: sharePct,
-      not_before_reveal_days: revealDays,
-      quote_valid_months: validMonths,
-    });
-    showToast('Settings saved');
+    await dbUpdate('pricing_settings', 'id=eq.1', patch);
+    showToast(okMsg);
+    return true;
   } catch (e) {
-    showToast('Error saving settings: ' + e.message, 'error');
+    showToast('Error saving: ' + e.message, 'error');
+    return false;
   }
+}
+
+async function saveRate() {
+  const thacRate = parseFloat(document.getElementById('thacRate').value);
+  if (!thacRate || thacRate <= 0) { showToast('Please enter a valid positive rate', 'error'); return false; }
+  return savePricingSettings({ thac_hourly_rate: thacRate }, 'Hourly rate saved');
+}
+
+async function saveQuoteLinks() {
+  const validMonths = parseInt(document.getElementById('quoteValidMonths').value, 10);
+  if (!validMonths || validMonths < 1) { showToast('Quote links must stay valid for at least 1 month', 'error'); return false; }
+  return savePricingSettings({ quote_valid_months: validMonths }, 'Quote link setting saved');
+}
+
+async function saveJobRules() {
+  const fpHours = parseFloat(document.getElementById('firstPickHours').value);
+  if (isNaN(fpHours) || fpHours < 0) { showToast('First pick window must be 0 or more hours', 'error'); return false; }
+  const sharePct = parseFloat(document.getElementById('urgencySharePct').value);
+  if (isNaN(sharePct) || sharePct < 0 || sharePct > 100) { showToast('Urgency share must be between 0 and 100%', 'error'); return false; }
+  const revealDays = parseInt(document.getElementById('notBeforeDays').value, 10);
+  if (isNaN(revealDays) || revealDays < 0) { showToast('"Not before" days must be 0 or more', 'error'); return false; }
+  return savePricingSettings({
+    first_pick_hours: fpHours,
+    surveyor_urgency_share_pct: sharePct,
+    not_before_reveal_days: revealDays,
+  }, 'Surveyor and job settings saved');
 }
 
 // ---- Decay detection prices (Trevor, 30 Nov 2026) ----
@@ -373,12 +441,12 @@ async function saveDecayPrices() {
   const patch = {};
   for (const [id, col] of Object.entries(d)) {
     const v = parseFloat(document.getElementById(id).value);
-    if (isNaN(v) || v < 0) { showToast('Enter a price of £0 or more in every box', 'error'); return; }
+    if (isNaN(v) || v < 0) { showToast('Enter a price of £0 or more in every box', 'error'); return false; }
     patch[col] = v;
   }
   try {
     await dbUpdate('pricing_settings', 'id=eq.1', patch);
-    showToast('Decay detection prices saved');
+    showToast('Decay detection prices saved'); return true;
   } catch (e) { showToast('Error saving: ' + e.message, 'error'); }
 }
 
@@ -445,7 +513,7 @@ async function saveSurveyTypes() {
   const byId = {};
   inputs.forEach(input => {
     const val = parseFloat(input.value);
-    if (isNaN(val) || val < 0) return;
+    if (isNaN(val) || val < 0) return false;
     input.dataset.ids.split(',').forEach(id => {
       byId[id] = byId[id] || {};
       byId[id][input.dataset.field] = val;
@@ -456,7 +524,7 @@ async function saveSurveyTypes() {
     await Promise.all(
       Object.entries(byId).map(([id, data]) => dbUpdate('survey_types', `id=eq.${id}`, data))
     );
-    showToast('Survey type hours saved');
+    showToast('Survey type hours saved'); return true;
     await loadSurveyTypes();
   } catch (e) {
     showToast('Error saving: ' + e.message, 'error');
@@ -506,14 +574,14 @@ async function saveSurcharges() {
   const updates = [];
   document.querySelectorAll('#surchargesBody input[data-tier]').forEach(input => {
     const val = parseFloat(input.value);
-    if (isNaN(val) || val < 0) return;
+    if (isNaN(val) || val < 0) return false;
     const available = document.querySelector(`#surchargesBody input[data-available-tier="${input.dataset.tier}"]`).checked;
     updates.push({ tier: input.dataset.tier, surcharge: val, is_available: available });
   });
 
   if (updates.length && updates.every(u => !u.is_available) &&
       !confirm('All turnaround options are switched off, so customers won\'t be able to get a survey quote until one is switched back on. Save anyway?')) {
-    return;
+    return false;
   }
 
   try {
@@ -521,7 +589,7 @@ async function saveSurcharges() {
       ...updates.map(u => dbUpdate('deadline_surcharges', `tier=eq.${u.tier}`, { surcharge: u.surcharge, is_available: u.is_available })),
       dbUpdate('pricing_settings', 'id=eq.1', { deadline_notice: document.getElementById('deadlineNotice').value.trim() || null }),
     ]);
-    showToast('Turnaround options saved');
+    showToast('Turnaround options saved'); return true;
     await loadSurcharges();
   } catch (e) {
     showToast('Error saving: ' + e.message, 'error');
@@ -564,7 +632,7 @@ async function saveRequestOptions() {
   const updates = [];
   document.querySelectorAll('#requestOptionsBody input[data-request-tier]').forEach(input => {
     const val = parseFloat(input.value);
-    if (isNaN(val) || val < 0) return;
+    if (isNaN(val) || val < 0) return false;
     const tier = input.dataset.requestTier;
     const available = document.querySelector(`#requestOptionsBody input[data-request-available="${tier}"]`).checked;
     updates.push({ tier, surcharge: val, is_available: available });
@@ -572,13 +640,13 @@ async function saveRequestOptions() {
 
   if (updates.length && updates.every(u => !u.is_available) &&
       !confirm('All options are switched off, so clients won\'t be able to send an amend or complete a report request until one is switched back on. Save anyway?')) {
-    return;
+    return false;
   }
 
   try {
     await Promise.all(updates.map(u => dbUpdate('report_request_options', `tier=eq.${u.tier}`,
       { surcharge: u.surcharge, is_available: u.is_available, updated_at: new Date().toISOString() })));
-    showToast('Report request options saved');
+    showToast('Report request options saved'); return true;
     await loadRequestOptions();
   } catch (e) {
     showToast('Error saving: ' + e.message, 'error');
@@ -646,7 +714,7 @@ async function saveTravelAreas() {
     await Promise.all(
       Object.entries(byArea).map(([area, data]) => dbUpdate('travel_cost_areas', `area_code=eq.${area}`, data))
     );
-    showToast('Travel cost areas saved');
+    showToast('Travel cost areas saved'); return true;
     await loadTravelAreas();
   } catch (e) {
     showToast('Error saving: ' + e.message, 'error');
