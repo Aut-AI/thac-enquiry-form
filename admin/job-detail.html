@@ -1007,6 +1007,12 @@ function renderJob() {
           </div>
         </div>
 
+        ${job.dispatch_state === 'red' && !job.surveyor_id ? `
+        <div class="card" id="visibilityCard">
+          <div class="card-title">Who can see this job</div>
+          <div id="visibilityBody" class="hint">Checking…</div>
+        </div>` : ''}
+
         <div class="card">
           <div class="card-title">Progress</div>
           ${renderProgress()}
@@ -1035,6 +1041,7 @@ function renderJob() {
 
   placeFilesCard();
   wlApply();
+  if (job.dispatch_state === 'red' && !job.surveyor_id) loadVisibility();
 
   // Display boundary map
   setTimeout(() => displayParkingMap(), 250);
@@ -1477,6 +1484,91 @@ async function markAwaitingClient() {
 // ============================================================
 // JOB ALLOCATION
 // ============================================================
+
+// ============================================================
+// WHO CAN SEE THIS JOB (Trevor, 5 Dec 2026: "only the furthest one appeared").
+// For an unallocated job, each active surveyor with whether the app shows it
+// to them, and if not, why. Same rules, in the same order, as the database
+// (the surveyor job policy and first_pick_blocks) and the app's coverage
+// filter; distance uses the same earth radius as Postgres earthdistance.
+// ============================================================
+function milesBetween(lat1, lng1, lat2, lng2) {
+  const R = 6378.168 / 1.609344;   // earthdistance's radius, in miles
+  const rad = d => d * Math.PI / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2
+    + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+async function loadVisibility() {
+  const el = document.getElementById('visibilityBody');
+  if (!el) return;
+  try {
+    const outcode = (job.site_postcode || '').toUpperCase().replace(/\s+/g, '').slice(0, -3);
+    const [survs, settings, inArea] = await Promise.all([
+      dbGet('surveyors', { select: 'id,full_name,is_paused,home_lat,home_lng,radius_miles,first_pick,does_decay_detection', is_active: 'eq.true', order: 'full_name.asc' }),
+      dbGet('pricing_settings', { select: 'first_pick_hours,not_before_reveal_days', limit: 1 }).catch(() => []),
+      outcode ? dbGet('surveyor_service_outcodes', { select: 'surveyor_id', outcode: `eq.${outcode}` }).catch(() => null) : null,
+    ]);
+    const fpHours = Number(settings?.[0]?.first_pick_hours) || 0;
+    const revealDays = settings?.[0]?.not_before_reveal_days ?? 14;
+    const areaSet = inArea ? new Set(inArea.map(r => r.surveyor_id)) : null;
+    const hasSite = job.site_lat != null && job.site_lng != null;
+    const dist = sv => (hasSite && sv.home_lat != null && sv.home_lng != null)
+      ? milesBetween(+sv.home_lat, +sv.home_lng, +job.site_lat, +job.site_lng) : null;
+    const nameOf = id => survs.find(x => x.id === id)?.full_name || 'another surveyor';
+    const now = Date.now();
+
+    const allocUntil = job.allocated_at
+      ? new Date(job.allocated_at).getTime() + (Number(job.allocation_timeout_hours) || 48) * 3600000 : 0;
+    const allocLive = job.allocated_surveyor_id && !job.allocation_rejected_at && allocUntil > now;
+    let revealDate = null;
+    if (job.not_before) {
+      revealDate = new Date(job.not_before + 'T00:00:00');
+      revealDate.setDate(revealDate.getDate() - revealDays);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      if (revealDate <= today) revealDate = null;
+    }
+    const fpUntil = job.red_at ? new Date(job.red_at).getTime() + fpHours * 3600000 : 0;
+    const fpWindow = fpHours > 0 && job.deadline_tier !== '1day' && fpUntil > now;
+    const fpHolders = fpWindow && hasSite ? survs.filter(f => f.first_pick && !f.is_paused
+      && dist(f) != null && dist(f) <= Number(f.radius_miles)) : [];
+    const timeOf = t => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+    const rows = survs.map(sv => {
+      const d = dist(sv);
+      let why = null;
+      if (sv.is_paused) why = 'Paused';
+      else if (allocLive && job.allocated_surveyor_id === sv.id) return { sv, d, see: true, note: 'Allocated to them, waiting for them to accept' };
+      else if (allocLive) why = `Allocated to ${nameOf(job.allocated_surveyor_id)} until ${timeOf(allocUntil)}`;
+      else if (job.survey_type === 'decay_detection' && !sv.does_decay_detection) why = "Doesn't do decay detection";
+      else if (revealDate) why = `Not before ${formatDate(job.not_before)}: shows from ${formatDate(revealDate.toISOString())}`;
+      else if (!hasSite) why = 'This job has no map location';
+      else if (d == null) why = 'No home location set';
+      else if (d > Number(sv.radius_miles)) why = `Outside their ${sv.radius_miles}-mile radius`;
+      else if (fpHolders.length && !sv.first_pick) why = `First pick for ${fpHolders.map(f => f.full_name).join(', ')} until ${timeOf(fpUntil)}`;
+      else if (areaSet && !areaSet.has(sv.id)) why = `${outcode} isn't in their coverage list`;
+      return { sv, d, see: !why, note: why || 'Can see it' };
+    }).map(r => ({ ...r, miles: r.d != null ? `${Math.round(r.d)} mi` : '' }));
+    rows.sort((a, b) => (b.see - a.see) || ((a.d ?? 1e9) - (b.d ?? 1e9)));
+
+    const seeing = rows.filter(r => r.see).length;
+    el.className = '';
+    el.innerHTML = `
+      <div class="hint" style="margin-bottom:8px;">${seeing} of ${rows.length} active surveyor${rows.length === 1 ? '' : 's'} can see it in the app.</div>
+      ${rows.map(r => `
+        <div style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid #f0f0f0;font-size:13px;">
+          <span style="flex:none;margin-top:5px;width:8px;height:8px;border-radius:50%;background:${r.see ? '#16a34a' : '#d1d5db'};"></span>
+          <div style="flex:1;min-width:0;">
+            <a href="surveyor-detail.html?id=${r.sv.id}" style="font-weight:600;color:inherit;">${escapeHtml(r.sv.full_name || '—')}</a>
+            ${r.miles ? `<span class="hint" style="margin-left:4px;">${r.miles}</span>` : ''}
+            <div class="hint" style="margin:1px 0 0;">${escapeHtml(r.note)}</div>
+          </div>
+        </div>`).join('')}`;
+  } catch (e) {
+    el.textContent = "Couldn't work out who can see this job.";
+  }
+}
 
 function renderAllocationStatus() {
   if (!job.allocated_surveyor_id) {

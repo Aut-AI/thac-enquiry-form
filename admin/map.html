@@ -99,6 +99,7 @@ const DOT_COLORS = {
   red:      '#dc2626',
   plans:    '#7c3aed',   // unallocated, plans still to come
   pending:  '#f59e0b',   // allocated by the office, surveyor hasn't accepted yet
+  notbefore:'#9ca3af',   // unallocated but "not before" a date: hidden from surveyors for now
   orange:   '#16a34a',
 };
 
@@ -106,7 +107,23 @@ const DOT_LABELS = {
   red:      'Unallocated',
   plans:    'Unallocated, awaiting plans',
   pending:  'Allocated (pending)',
+  notbefore:'Not before a date (hidden from surveyors)',
   orange:   'Allocated',
+};
+// Settings > "Not before" jobs show to surveyors this many days ahead (same
+// rule as first_pick_blocks in the DB). Loaded with the jobs.
+let notBeforeRevealDays = 14;
+const notBeforeHidden = job => {
+  if (job.dispatch_state !== 'red' || !job.not_before) return false;
+  const reveal = new Date(job.not_before + 'T00:00:00');
+  reveal.setDate(reveal.getDate() - notBeforeRevealDays);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return reveal > today;
+};
+const notBeforeRevealDate = job => {
+  const d = new Date(job.not_before + 'T00:00:00');
+  d.setDate(d.getDate() - notBeforeRevealDays);
+  return d;
 };
 // Allocated in the CRM and still waiting for that surveyor to accept: not
 // rejected and not timed out (same test as first_pick_blocks in the DB).
@@ -115,7 +132,10 @@ const allocationLive = job => job.dispatch_state === 'red' && job.allocated_surv
   && !job.allocation_rejected_at && job.allocated_at
   && new Date(job.allocated_at).getTime() + (Number(job.allocation_timeout_hours) || 48) * 3600000 > Date.now();
 // A map job still waiting on plans gets its own colour while unallocated.
+// Grey for a "not before" job surveyors can't see yet (Trevor, 5 Dec 2026:
+// TH 6749, not before 1 Jan 2027, still looked like an open red job).
 const pinState = job => allocationLive(job) ? 'pending'
+  : notBeforeHidden(job) ? 'notbefore'
   : (job.dispatch_state === 'red' && job.plans_outstanding) ? 'plans' : job.dispatch_state;
 
 let markerByJobId = {};      // job id -> its pin, for the search box
@@ -234,8 +254,12 @@ window.initMap = async function() {
 async function fetchAndPlot() {
   document.getElementById('mapStatus').textContent = 'Loading jobs…';
   try {
+    try {
+      const ps = await dbGet('pricing_settings', { select: 'not_before_reveal_days', limit: 1 });
+      if (ps?.[0]?.not_before_reveal_days != null) notBeforeRevealDays = Number(ps[0].not_before_reveal_days);
+    } catch (e) { /* keep the default 14 */ }
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,dispatch_state,urgency_state,site_postcode,site_lat,site_lng,agreed_amount,surveyor_id,plans_outstanding,allocated_surveyor_id,allocated_at,allocation_rejected_at,allocation_timeout_hours',
+      'select': 'id,reference,survey_type,job_type,dispatch_state,urgency_state,site_postcode,site_lat,site_lng,agreed_amount,surveyor_id,plans_outstanding,allocated_surveyor_id,allocated_at,allocation_rejected_at,allocation_timeout_hours,not_before',
       'is_archived': 'not.eq.true',
       'dispatch_state': 'in.(red,orange)',
       'order': 'created_at.desc',
@@ -337,6 +361,7 @@ function plotJobs(jobs) {
             <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:4px;vertical-align:middle;"></span>
             ${dispatchLabel}
           </div>
+          ${job.not_before ? `<div style="font-size:13px;margin-bottom:3px;color:#b45309;">Not before ${formatDate(job.not_before)}${notBeforeHidden(job) ? ` · surveyors see it from ${formatDate(notBeforeRevealDate(job).toISOString())}` : ''}</div>` : ''}
           <div style="font-size:13px;margin-bottom:3px;"><span style="display:inline-flex;align-items:center;gap:6px;">${icon('user')}${surveyorName ? surveyorName + (job.surveyor_id ? '' : ' (not accepted yet)') : 'Unclaimed'}</span></div>
           ${job.agreed_amount ? `<div style="font-size:13px;margin-bottom:10px;"><span style="display:inline-flex;align-items:center;gap:6px;">${icon('currency')}£${Number(job.agreed_amount).toLocaleString()}</span></div>` : '<div style="margin-bottom:10px;"></div>'}
           <a href="job-detail.html?id=${job.id}"

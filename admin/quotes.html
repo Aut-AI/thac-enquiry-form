@@ -283,7 +283,8 @@ async function qlPreview() {
     lines.push('<div class="muted">No price for this yet: survey hours not set in Settings, or pick another band. Set your own price instead.</div>');
   } else {
     const tiers = LINK_TIERS.filter(t => t in b.prices.surcharges);
-    lines.push(`<div style="font-weight:600;margin-bottom:6px;">The customer will see (excl VAT)${b.travel.cost && b.override == null ? `, including ${gbp(b.travel.cost)} travel` : ''}:</div>
+    lines.push(`<div style="font-weight:600;margin-bottom:6px;">The customer will see (excl VAT):</div>
+      ${b.travel.cost && b.override == null ? `<div style="font-size:12px;color:var(--text-muted);margin:-2px 0 6px;">For you only: these include ${gbp(b.travel.cost)} travel. The customer just sees the prices, with no travel line.</div>` : ''}
       <table>${tiers.map(t => `<tr><td>${escapeHtml(getDeadlineLabel(t))}</td><td>${gbp(b.base + b.prices.surcharges[t])}</td></tr>`).join('')}</table>`);
   }
   el.innerHTML = lines.join('');

@@ -370,6 +370,8 @@
           <div class="expect">Expect: an amber line "Allocated · Nh left" with a Change button. The surveyor sees the offer in the app (see the Respond to an allocation use case).</div></li>
         <li>The surveyor accepts in the app.
           <div class="expect">Expect: the job is <b>Allocated</b> with their name, and Trevor gets the "Job allocated" email. If they reject it, the offer clears and the job stays on the map for anyone to claim.</div></li>
+        <li>On any Unallocated job, check <b>Who can see this job</b> (right-hand column).
+          <div class="expect">Expect: every active surveyor, with distance, green if the app shows them the job, otherwise why not: allocated to someone else (until when), outside their radius, first pick hold (until when), not before a date (shows from when), decay detection not ticked, or the area not in their coverage list. While the job is allocated, only that surveyor sees it.</div></li>
       </ol>
     </div>
 
