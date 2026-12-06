@@ -2,13 +2,14 @@ import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, ScrollView, ActivityIndicator, Alert, TouchableOpacity, StyleSheet } from 'react-native';
 import StatusDot from '../components/StatusDot';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { useSurveyorProfile } from '../lib/useSurveyorProfile';
 import { AvailabilityCalendar } from '../components/AvailabilityCalendar';
 import { sharedStyles as s } from '../lib/profileStyles';
 
 export default function AvailabilityScreen() {
+  const nav = useNavigation();
   const { surveyor, loading: loadingProfile } = useSurveyorProfile();
   const [availability, setAvailability] = useState<Record<string, boolean>>({});
   const [loadingAvail, setLoadingAvail] = useState(true);
@@ -113,6 +114,11 @@ export default function AvailabilityScreen() {
           disabled={savingAvail}
         />
       </View>
+      {/* Trevor (5 Dec 2026): the header back button sometimes didn't respond
+          after a change here, so there's always a way back in the page too. */}
+      <TouchableOpacity style={[s.saveBtn, { marginTop: 4 }]} onPress={() => nav.goBack()}>
+        <Text style={s.saveBtnText}>Done</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }

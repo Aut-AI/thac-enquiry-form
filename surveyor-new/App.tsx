@@ -186,6 +186,8 @@ export default function App() {
           headerStyle: { backgroundColor: GREEN },
           headerTintColor: '#fff',
           headerTitleStyle: { fontWeight: '700' },
+          // The back button read "Main" (the tab screen's route name).
+          headerBackTitle: 'Back',
         }}
       >
         {!session

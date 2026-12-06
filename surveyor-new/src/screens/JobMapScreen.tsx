@@ -41,12 +41,20 @@ const URGENCY_LABELS: Record<string, string> = {
 // shows on the preview card of an available job.
 const AVAILABLE_COLOR = '#dc2626';
 const MINE_COLOR = '#16a34a';
+// Allocated to me by the office, not accepted yet (amber, like the CRM map).
+const PENDING_COLOR = '#f59e0b';
 const MINE_STATE_LABELS: Record<string, string> = { orange: 'Allocated to you' };
+
+function isPendingMine(job: any, me: string | null | undefined): boolean {
+  return !!me && job.dispatch_state === 'red' && job.allocated_surveyor_id === me
+    && !job.surveyor_id && !job.allocation_rejected_at;
+}
 
 export default function JobMapScreen() {
   const [jobs,    setJobs]    = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState<Job | null>(null);
+  const [myId,    setMyId]    = useState<string | null>(null);
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   useFocusEffect(useCallback(() => { loadJobs(); }, []));
@@ -72,10 +80,11 @@ export default function JobMapScreen() {
       .single();
 
     const surveyorId = surveyorData?.id;
+    setMyId(surveyorId || null);
     const serviceOutcodes = surveyorId ? await fetchServiceOutcodes(surveyorId) : new Set<string>();
     const payCtx = await loadPayContext(surveyorId || null);
 
-    const JOB_FIELDS = 'id,reference,survey_type,site_postcode,site_lat,site_lng,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,enquiry_id,tree_count_band,urgency_surcharge,deadline_tier,enquiries(tree_count_band)';
+    const JOB_FIELDS = 'id,reference,survey_type,site_postcode,site_lat,site_lng,urgency_state,dispatch_state,sla_deadline,surveyor_pay_amount,enquiry_id,tree_count_band,urgency_surcharge,deadline_tier,surveyor_id,allocated_surveyor_id,allocation_rejected_at,enquiries(tree_count_band)';
 
     // Available jobs (unclaimed, within this surveyor's coverage area) and
     // this surveyor's own allocated jobs not yet surveyed (no
@@ -107,8 +116,11 @@ export default function JobMapScreen() {
     if (availableResult.error) Alert.alert('Error', availableResult.error.message);
     else if (mineResult.error) Alert.alert('Error', mineResult.error.message);
     else {
-      // Filter available jobs: only show those within surveyor's service area
-      const filteredAvailable = (availableResult.data || []).filter(job => {
+      // Filter available jobs: only show those within surveyor's service area,
+      // except a job the office has allocated to me, which always shows (it
+      // was hidden when outside my area: Kipa, 5 Dec 2026).
+      const filteredAvailable = (availableResult.data || []).filter((job: any) => {
+        if (isPendingMine(job, surveyorId)) return true;
         const jobOutcode = extractOutcode(job.site_postcode);
         return serviceOutcodes.has(jobOutcode);
       });
@@ -128,8 +140,11 @@ export default function JobMapScreen() {
     return <View style={s.center}><ActivityIndicator size="large" color="#1a3c2e" /></View>;
   }
 
-  const availableCount = jobs.filter(j => j.dispatch_state === 'red').length;
-  const mineCount = jobs.length - availableCount;
+  const pendingCount = jobs.filter(j => isPendingMine(j, myId)).length;
+  const availableCount = jobs.filter(j => j.dispatch_state === 'red').length - pendingCount;
+  const mineCount = jobs.length - availableCount - pendingCount;
+  const pinColor = (job: Job) => isPendingMine(job, myId) ? PENDING_COLOR
+    : job.dispatch_state === 'red' ? AVAILABLE_COLOR : MINE_COLOR;
 
   return (
     <View style={s.container}>
@@ -142,7 +157,7 @@ export default function JobMapScreen() {
           <Marker
             key={job.id}
             coordinate={{ latitude: job.site_lat!, longitude: job.site_lng! }}
-            pinColor={job.dispatch_state === 'red' ? AVAILABLE_COLOR : MINE_COLOR}
+            pinColor={pinColor(job)}
             onPress={() => setPreview(job)}
           />
         ))}
@@ -152,6 +167,11 @@ export default function JobMapScreen() {
         <View style={s.badge}>
           <Text style={s.badgeText}>{availableCount} available job{availableCount !== 1 ? 's' : ''}</Text>
         </View>
+        {pendingCount > 0 && (
+          <View style={[s.badge, { backgroundColor: PENDING_COLOR }]}>
+            <Text style={s.badgeText}>{pendingCount} allocated to you, to accept</Text>
+          </View>
+        )}
         {mineCount > 0 && (
           <View style={[s.badge, s.badgeMine]}>
             <Text style={s.badgeText}>{mineCount} of yours</Text>
@@ -170,7 +190,8 @@ export default function JobMapScreen() {
               s.previewCard,
               preview && {
                 borderLeftWidth: 6,
-                borderLeftColor: preview.dispatch_state === 'red'
+                borderLeftColor: isPendingMine(preview, myId) ? PENDING_COLOR
+                  : preview.dispatch_state === 'red'
                   ? (URGENCY_COLORS[preview.urgency_state] || '#9ca3af')
                   : MINE_COLOR,
               },
@@ -180,7 +201,11 @@ export default function JobMapScreen() {
             {preview && (
               <>
                 <View style={s.previewHeaderRow}>
-                  {preview.dispatch_state === 'red' ? (
+                  {isPendingMine(preview, myId) ? (
+                    <View style={[s.statusBadge, { backgroundColor: PENDING_COLOR }]}>
+                      <Text style={s.statusBadgeText}>Allocated to you: accept or reject</Text>
+                    </View>
+                  ) : preview.dispatch_state === 'red' ? (
                     <View style={[s.statusBadge, { backgroundColor: URGENCY_COLORS[preview.urgency_state] || '#9ca3af' }]}>
                       <Text style={s.statusBadgeText}>{URGENCY_LABELS[preview.urgency_state] || preview.urgency_state}</Text>
                     </View>

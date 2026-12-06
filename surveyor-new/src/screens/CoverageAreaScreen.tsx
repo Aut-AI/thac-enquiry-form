@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, Alert } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { useSurveyorProfile } from '../lib/useSurveyorProfile';
 import { sharedStyles as s, GREEN } from '../lib/profileStyles';
@@ -11,6 +11,7 @@ interface ComputedOutcode {
 }
 
 export default function CoverageAreaScreen() {
+  const nav = useNavigation();
   const { surveyor, loading, reload } = useSurveyorProfile();
   const [editPostcode, setEditPostcode] = useState('');
   const [editRadius, setEditRadius] = useState('');
@@ -77,9 +78,10 @@ export default function CoverageAreaScreen() {
         .eq('id', surveyor.id);
 
       if (error) throw error;
-      Alert.alert('Saved', 'Your location and coverage radius have been updated.');
       await reload();
       await loadOutcodes();
+      // Back to Profile once saved (Trevor, 5 Dec 2026: Save didn't take him back).
+      Alert.alert('Saved', 'Your location and coverage radius have been updated.', [{ text: 'OK', onPress: () => nav.goBack() }]);
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {
@@ -168,6 +170,11 @@ export default function CoverageAreaScreen() {
           </View>
         )}
       </View>
+      {/* Trevor (5 Dec 2026): the header back button sometimes didn't respond
+          after a change here, so there's always a way back in the page too. */}
+      <TouchableOpacity style={[s.saveBtn, { marginTop: 4 }]} onPress={() => nav.goBack()}>
+        <Text style={s.saveBtnText}>Done</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
