@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
+import { fetchAllServiceOutcodeRows } from '../lib/outcode';
 import { useSurveyorProfile } from '../lib/useSurveyorProfile';
 import { sharedStyles as s, GREEN } from '../lib/profileStyles';
 
@@ -28,12 +29,10 @@ export default function CoverageAreaScreen() {
 
   const loadOutcodes = useCallback(async () => {
     if (!surveyor?.id) return;
-    const { data } = await supabase
-      .from('surveyor_service_outcodes')
-      .select('outcode, distance_miles')
-      .eq('surveyor_id', surveyor.id)
-      .order('distance_miles', { ascending: true });
-    setServiceOutcodes(data || []);
+    // In pages: a big radius has more outcodes than one request returns.
+    const data = await fetchAllServiceOutcodeRows<any>(surveyor.id, 'outcode, distance_miles');
+    data.sort((a, b) => Number(a.distance_miles) - Number(b.distance_miles));
+    setServiceOutcodes(data);
   }, [surveyor?.id]);
 
   useFocusEffect(useCallback(() => { loadOutcodes(); }, [loadOutcodes]));

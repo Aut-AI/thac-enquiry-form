@@ -24,6 +24,7 @@
   .ent-section:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
   .ent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .ent-grid .full { grid-column: 1 / -1; }
+  .ent-modal [hidden] { display: none !important; }
   .ent-modal .form-group { margin-bottom: 14px; }
   .ent-footer { display: flex; gap: 10px; margin-top: 22px; }
   .ent-footer .btn { flex: 1; justify-content: center; }
@@ -467,6 +468,12 @@
       <div class="ent-grid">
         <div class="form-group"><label>Survey type <span class="req">*</span></label>
           <select class="form-control" id="nj_type"><option value="">Select...</option>${typeOpts}</select></div>
+        <div class="form-group" id="nj_treesBox"><label>Number of trees</label>
+          <select class="form-control" id="nj_trees">
+            <option value="">Not known yet</option>
+            ${[['1-20', '1 – 20 trees'], ['21-40', '21 – 40 trees'], ['41-60', '41 – 60 trees'], ['61-80', '61 – 80 trees'], ['81-100', '81 – 100 trees'], ['100+', '100+ trees']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+          </select>
+          <div class="ent-hint">Shows in the surveyors' app and sets their pay.</div></div>
         <div class="full ent-grid" id="nj_decayBox" hidden style="grid-template-columns:1fr 2fr;">
           <div class="form-group"><label>Trees to test</label>
             <input class="form-control" id="nj_decayTrees" type="number" min="1" step="1" value="1"></div>
@@ -546,6 +553,7 @@
     async function decayFee() {
       const isDecay = val('nj_type') === 'decay_detection';
       $('nj_decayBox').hidden = !isDecay;
+      $('nj_treesBox').hidden = isDecay;
       if (!isDecay || (val('nj_base') && !feeAuto)) return;
       try {
         const p = await loadQuotePricing();
@@ -831,6 +839,7 @@
           requested_survey_date: val('nj_reqdate') || null,
           not_before: val('nj_notbefore') || null,
           po_number: val('nj_po') || null,
+          ...(!isDecay && val('nj_trees') ? { tree_count_band: val('nj_trees') } : {}),
           ...(isDecay ? { decay_tree_count: Math.max(1, parseInt(val('nj_decayTrees'), 10) || 1), decay_option: val('nj_decayOpt') } : {}),
           internal_notes: val('nj_notes') || null,
         };
