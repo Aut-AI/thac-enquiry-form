@@ -49,7 +49,8 @@
         "expo-notifications",
         {
           "color": "#1a3c2e",
-          "defaultChannel": "default"
+          "defaultChannel": "default",
+          "mode": "production"
         }
       ],
       "@react-native-community/datetimepicker"
