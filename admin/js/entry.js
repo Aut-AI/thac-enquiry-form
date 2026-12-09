@@ -53,7 +53,7 @@
 
   const $ = (id) => document.getElementById(id);
   const val = (id) => ($(id)?.value || '').trim();
-  const clientName = (c) => c.company_name && c.full_name ? `${c.full_name} (${c.company_name})` : (c.company_name || c.full_name || c.email || 'Unnamed');
+  const clientName = (c) => personCompanyLabel(c.full_name, c.company_name) || c.email || 'Unnamed';
 
   function closeModal() { document.getElementById('entModal')?.remove(); }
 
@@ -449,7 +449,7 @@
       <div class="ent-grid">
         <div class="form-group full"><label>Site address</label>
           <input class="form-control" id="nj_street" autocomplete="off" placeholder="Building or house number and street, e.g. Southampton Lighthouse International Church, St Mary's Road"></div>
-        <div class="form-group"><label>Site postcode <span class="req">*</span></label>
+        <div class="form-group"><label>Site postcode <span class="req" id="nj_pcReq">*</span></label>
           <input class="form-control" id="nj_pc" style="text-transform:uppercase" autocomplete="off"></div>
         <div></div>
         ${pinBlock('nj_')}
@@ -480,22 +480,27 @@
           <div class="form-group"><label>What they get</label>
             <select class="form-control" id="nj_decayOpt">${DECAY_OPTIONS.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('')}</select></div>
         </div>
+        <div class="full ent-grid" id="nj_amendBox" hidden style="grid-template-columns:1fr 2fr;">
+          <div class="form-group"><label>Time spent (minutes)</label>
+            <input class="form-control" id="nj_minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 30"></div>
+          <div class="ent-hint" style="align-self:center;">An amendment is office work: it never goes on the map and skips the survey stages. Charged at £${AMENDMENT_RATE_PER_MIN} a minute, minimum £${AMENDMENT_MIN_FEE}; the fee fills itself in. Leave the time blank if the work isn't done yet.</div>
+        </div>
         <div class="form-group"><label>Reference</label>
           <input class="form-control" id="nj_ref" value="${escapeHtml(nextReference([...usedRefs].map(r => r.toUpperCase())))}" autocomplete="off">
-          <div class="ent-hint">Next free TH number. Change it to use your own.</div></div>
-        <div class="form-group"><label>Deadline <span class="req">*</span></label>
+          <div class="ent-hint" id="nj_refHint">Next free TH number. Change it to use your own.</div></div>
+        <div class="form-group nj-survey"><label>Deadline <span class="req">*</span></label>
           <select class="form-control" id="nj_deadline">${tierOpts}</select></div>
         <div class="form-group"><label>Instruction date</label>
           <input class="form-control" id="nj_instructed" type="date" value="${new Date().toLocaleDateString('en-CA')}"></div>
-        <div class="form-group"><label>Survey date</label>
+        <div class="form-group nj-survey"><label>Survey date</label>
           <input class="form-control" id="nj_date" type="date"></div>
-        <div class="form-group"><label>Requested survey date</label>
+        <div class="form-group nj-survey"><label>Requested survey date</label>
           <input class="form-control" id="nj_reqdate" type="date">
           <div class="ent-hint">The date the client asked for, if any.</div></div>
-        <div class="form-group"><label>Not before</label>
+        <div class="form-group nj-survey"><label>Not before</label>
           <input class="form-control" id="nj_notbefore" type="date">
           <div class="ent-hint">Can't be done before this date. Surveyors don't see it until 2 weeks before.</div></div>
-        <div class="form-group"><label>Start as</label>
+        <div class="form-group nj-survey"><label>Start as</label>
           <select class="form-control" id="nj_dispatch">
             <option value="red">On the map (Unallocated)</option>
             <option value="plans">On the map, awaiting plans</option>
@@ -507,11 +512,11 @@
         <div class="form-group"><label>Fee (£, excl VAT)</label>
           <input class="form-control" id="nj_base" type="number" min="0" step="0.01" inputmode="decimal">
           <div class="ent-hint" id="nj_feehint"></div></div>
-        <div class="form-group"><label>Urgency fee (£)</label>
+        <div class="form-group nj-survey"><label>Urgency fee (£)</label>
           ${urgencyFeeSelect('nj_urg', tiers, 0)}
           <div class="ent-hint">Your Settings amounts. Follows the deadline; pick another or "Other amount".</div></div>
         <div class="form-group full"><div class="ent-chosen" style="background:#eef6f1;"><span>Total agreed fee</span><b id="nj_total">£0</b></div></div>
-        <div class="form-group"><label>Surveyor pay (£)</label>
+        <div class="form-group nj-survey"><label>Surveyor pay (£)</label>
           <input class="form-control" id="nj_pay" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank to work it out">
           <div class="ent-hint">Blank: worked out from the surveyor's rate when they claim it. A figure here is what they're paid.</div></div>
         <div></div>
@@ -553,7 +558,7 @@
     async function decayFee() {
       const isDecay = val('nj_type') === 'decay_detection';
       $('nj_decayBox').hidden = !isDecay;
-      $('nj_treesBox').hidden = isDecay;
+      $('nj_treesBox').hidden = isDecay || val('nj_type') === 'amendment';
       if (!isDecay || (val('nj_base') && !feeAuto)) return;
       try {
         const p = await loadQuotePricing();
@@ -566,6 +571,34 @@
     }
     ['nj_type', 'nj_decayTrees', 'nj_decayOpt'].forEach(id => $(id).addEventListener('change', decayFee));
     $('nj_decayTrees').addEventListener('input', decayFee);
+
+    // Amendment: a timed record of office work, not a survey (Trevor, 8 Dec
+    // 2026). Hides the survey fields and prices it from the minutes.
+    const refHint = $('nj_refHint').textContent;
+    let wasAmend = false;
+    function amendMode() {
+      const on = val('nj_type') === 'amendment';
+      // Leaving amendment: drop the fee it filled in, unless it was typed.
+      if (!on && wasAmend && feeAuto) { $('nj_base').value = ''; $('nj_feehint').textContent = ''; feeAuto = false; }
+      wasAmend = on;
+      $('nj_amendBox').hidden = !on;
+      $('nj_treesBox').hidden = on || val('nj_type') === 'decay_detection';
+      $('nj_pcReq').hidden = on;
+      o.querySelectorAll('.nj-survey').forEach(el => { el.hidden = on; });
+      $('nj_refHint').textContent = on ? 'For an amendment, usually the original reference with B, C... after it, e.g. TH 5100 B.' : refHint;
+      if (on) { setUrgencyFee('nj_urg', 0); amendFee(); } else setUrgencyFromDeadline();
+      total();
+    }
+    function amendFee() {
+      if (val('nj_type') !== 'amendment' || (val('nj_base') && !feeAuto)) return;
+      const fee = amendmentFee(val('nj_minutes'));
+      $('nj_base').value = fee == null ? '' : fee.toFixed(2);
+      feeAuto = fee != null;
+      $('nj_feehint').textContent = fee == null ? '' : `${val('nj_minutes')} min at £${AMENDMENT_RATE_PER_MIN} a minute${fee === AMENDMENT_MIN_FEE ? ' (the £' + AMENDMENT_MIN_FEE + ' minimum)' : ''}.`;
+      total();
+    }
+    $('nj_type').addEventListener('change', amendMode);
+    $('nj_minutes').addEventListener('input', amendFee);
 
     // ---- bill to ----
     function setBill(b) {
@@ -749,8 +782,11 @@
       const survey_type = val('nj_type'), pc = val('nj_pc'), deadline = val('nj_deadline');
       const reference = val('nj_ref');
       if (source === 'introducer' && !firm) { showToast('Pick the introducer, or choose "The client directly"', 'error'); return; }
-      if (!pc) { showToast('Enter the site postcode', 'error'); return; }
+      const isAmend = survey_type === 'amendment';
+      if (!pc && !isAmend) { showToast('Enter the site postcode', 'error'); return; }
       if (!survey_type) { showToast('Choose a survey type', 'error'); return; }
+      const minutes = isAmend ? parseInt(val('nj_minutes'), 10) : NaN;
+      if (isAmend && val('nj_minutes') && !(minutes > 0)) { showToast('Enter the time spent in whole minutes', 'error'); return; }
       if (reference && usedRefs.has(reference.toLowerCase())) { showToast(`${reference} is already used by another job`, 'error'); return; }
       const bad = badEmail(val('nj_endemail'));
       if (bad) { showToast(`"${bad}" does not look like an email address`, 'error'); return; }
@@ -791,15 +827,15 @@
         }
 
         const geoPin = pin.get();
-        const geo = await lookupPostcode(pc);
+        const geo = pc ? await lookupPostcode(pc) : null;
         const city = geo?.city || null;
         const startAs = val('nj_dispatch') || 'red';
         const urgency_state = urgencyFromTier(deadline);
         const days = (URGENCY_TIERS[urgency_state] || {}).days || tierBy[deadline]?.days;
-        const base = val('nj_base'), urg = urgencyFeeValue('nj_urg');
+        const base = val('nj_base'), urg = isAmend ? 0 : urgencyFeeValue('nj_urg');
         const isDecay = survey_type === 'decay_detection';
         const billingName = billTo === 'introducer'
-          ? (person?.full_name ? `${person.full_name} (${firm.company_name || firm.full_name || ''})`.replace(' ()', '') : introducerLabel(firm))
+          ? (person?.full_name ? personCompanyLabel(person.full_name, firm.company_name || firm.full_name) : introducerLabel(firm))
           : (val('nj_endname') || directClient?.full_name || null);
         const billingEmail = billTo === 'introducer'
           ? (person?.email || firm.email || null)
@@ -807,22 +843,23 @@
         const payload = {
           reference: reference || null,
           survey_type,
-          job_type: 'new',
-          site_postcode: pc.toUpperCase(),
+          job_type: isAmend ? 'amendment' : 'new',
+          site_postcode: pc ? pc.toUpperCase() : null,
           site_street: val('nj_street') || null,
           site_city: city,
           site_lat: geoPin ? geoPin.lat : (geo?.lat ?? null),
           site_lng: geoPin ? geoPin.lng : (geo?.lng ?? null),
-          dispatch_state: 'red',
+          // An amendment never goes on the map: straight to office work.
+          dispatch_state: isAmend ? 'data_received' : 'red',
           urgency_state,
           deadline_tier: deadline,
-          plans_outstanding: startAs === 'plans',
+          plans_outstanding: !isAmend && startAs === 'plans',
           // The SLA clock starts as soon as the job is on the map, plans or not (Trevor, 16 Nov).
-          sla_deadline: !days ? null : addWorkingDays(new Date(), days),
+          sla_deadline: !days || isAmend ? null : addWorkingDays(new Date(), days),
           urgency_surcharge: urg,
           quoted_amount: base === '' ? null : Number(base),
           agreed_amount: base === '' ? null : Number(base) + urg,
-          ...(val('nj_pay') !== '' ? { surveyor_pay_override: Number(val('nj_pay')), surveyor_pay_amount: Number(val('nj_pay')) } : {}),
+          ...(!isAmend && val('nj_pay') !== '' ? { surveyor_pay_override: Number(val('nj_pay')), surveyor_pay_amount: Number(val('nj_pay')) } : {}),
           billing_mode: 'single',
           arranging_client_id: customerId,
           introducer_client_id: source === 'introducer' ? firm.id : null,
@@ -835,11 +872,14 @@
           billing_contact_name: billingName,
           billing_contact_email: billingEmail,
           ...(billTo === 'end_client' && val('nj_billaddr') ? { billing_address: val('nj_billaddr') } : {}),
-          survey_date: val('nj_date') || null,
-          requested_survey_date: val('nj_reqdate') || null,
-          not_before: val('nj_notbefore') || null,
+          survey_date: isAmend ? null : (val('nj_date') || null),
+          requested_survey_date: isAmend ? null : (val('nj_reqdate') || null),
+          not_before: isAmend ? null : (val('nj_notbefore') || null),
           po_number: val('nj_po') || null,
-          ...(!isDecay && val('nj_trees') ? { tree_count_band: val('nj_trees') } : {}),
+          ...(!isDecay && !isAmend && val('nj_trees') ? { tree_count_band: val('nj_trees') } : {}),
+          // No database for an amendment; the time typed in means the work is done.
+          ...(isAmend ? { axi_prepared: true, axi_prepared_at: new Date().toISOString(), database_plan: 'na' } : {}),
+          ...(isAmend && minutes > 0 ? { time_minutes: minutes, report_drafted: true, report_drafted_at: new Date().toISOString() } : {}),
           ...(isDecay ? { decay_tree_count: Math.max(1, parseInt(val('nj_decayTrees'), 10) || 1), decay_option: val('nj_decayOpt') } : {}),
           internal_notes: val('nj_notes') || null,
         };

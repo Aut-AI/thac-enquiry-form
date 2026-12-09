@@ -505,7 +505,7 @@ const mailto = (e) => e ? `<a href="mailto:${escapeHtml(e)}">${escapeHtml(e)}</a
 // Key facts at the top of the page
 function renderSummaryStrip() {
   const c = job.customer;
-  const custName = c ? (c.company_name && c.full_name ? `${c.full_name} (${c.company_name})` : (c.company_name || c.full_name || c.email)) : null;
+  const custName = c ? (personCompanyLabel(c.full_name, c.company_name) || c.email) : null;
   const fallbackName = job.end_client_name || enquiry?.contact_name || job.billing_contact_name;
   const tile = (label, html, cls = '') => `<div class="strip-t ${cls}"><div class="strip-k">${label}</div><div class="strip-v" title="${String(html || '').replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}">${html || '<span class="muted">—</span>'}</div></div>`;
   const sd = job.survey_date
@@ -846,6 +846,7 @@ function renderJob() {
           <div id="financialView">
             <div class="kv">
               ${kv('Agreed', job.agreed_amount ? `<span style="font-size:15px;font-weight:700;color:var(--green-mid);">${money(job.agreed_amount)}</span>${Number(job.urgency_surcharge) ? ` <span class="dim" style="font-size:12px;">includes ${money(job.urgency_surcharge)} urgency</span>` : ''}` : '', { always: true })}
+              ${isAmendmentJob(job) ? kv('Time spent', job.time_minutes ? `${job.time_minutes} min <span class="dim" style="font-size:12px;">at £${AMENDMENT_RATE_PER_MIN} a minute = ${money(amendmentFee(job.time_minutes))}</span>` : '<span class="muted">Not recorded</span>', { always: true }) : ''}
               ${kv('Quoted', money(job.quoted_amount), { always: true })}
               ${kv('Urgency fee', money(job.urgency_surcharge), { always: true })}
               ${kv('Travel cost', money(enquiry?.travel_cost), { always: true })}
@@ -878,7 +879,14 @@ function renderJob() {
                 <label>Surveyor pay (£)</label>
                 <input type="number" class="form-control" id="finSurveyor" step="0.01" min="0" value="${job.surveyor_pay_amount || ''}">
               </div>
+              ${isAmendmentJob(job) ? `
+              <div class="form-group">
+                <label>Time spent (minutes)</label>
+                <input type="number" class="form-control" id="finMinutes" step="1" min="0" value="${job.time_minutes || ''}" oninput="finMinutesChanged()">
+                <div class="hint">£${AMENDMENT_RATE_PER_MIN} a minute, minimum £${AMENDMENT_MIN_FEE}. Fills the agreed total (plus any urgency fee).</div>
+              </div>` : ''}
             </div>
+            ${isAmendmentJob(job) ? '' : `
             <div style="background:#f5f8f6;border:1px solid #dfe7e2;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
               <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Tree count changed? Fill the figures from the tree band</div>
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12.5px;">
@@ -891,7 +899,7 @@ function renderJob() {
                 <button class="btn btn-secondary btn-sm" type="button" onclick="fillFromBand()">Fill figures</button>
               </div>
               <div class="hint" style="margin:6px 0 0;">Only fills the boxes above; nothing changes until you press Save. Price and pay are independent: tick just one, or type your own figure in either.</div>
-            </div>
+            </div>`}
             <div style="display:flex;gap:8px;">
               <button class="btn btn-secondary btn-sm" onclick="toggleFinancialEdit()">Cancel</button>
               <button class="btn btn-primary btn-sm" onclick="saveFinancials()">Save</button>
@@ -1571,6 +1579,7 @@ async function loadVisibility() {
 }
 
 function renderAllocationStatus() {
+  if (isAmendmentJob(job) && !job.allocated_surveyor_id && !job.surveyor_id) return '';
   if (!job.allocated_surveyor_id) {
     return `<button class="btn btn-secondary w-100" style="justify-content:center;" onclick="openAllocateModal()">
       ${icon('flag', 14)}Allocate to Surveyor
@@ -1926,7 +1935,7 @@ async function toggleProgress(field, atField) {
 function renderFinishActions() {
   const d = job.dispatch_state;
   const canFinish = ['yellow', 'data_received', 'awaiting_client', 'green'].includes(d)
-    || (job.job_type === 'amendment' && d !== 'archived');
+    || (isAmendmentJob(job) && d !== 'archived');
   if (!canFinish) return '';
   const partInvoiced = !!job.invoice1_date;
   return `
@@ -2122,6 +2131,13 @@ async function activateStage2() {
 // added, so the map button only matters for jobs that are off it.
 function renderDispatchButton() {
   const d = job.dispatch_state;
+  // Amendments are office work and never go on the map (Trevor, 8 Dec 2026).
+  if (isAmendmentJob(job) && !job.surveyor_id && ['pending_approval', 'waiting_for_plans', 'red'].includes(d)) {
+    return `<button class="btn btn-primary w-100" style="justify-content:center;background:var(--green-dark);" onclick="bookInAmendment()">
+      ${icon('pencil', 14)}Book In as Office Work
+    </button>
+    <div class="hint" style="margin:4px 0 0;">Amendments don't go on the map. ${d === 'red' ? 'This one is on the map now; booking it in takes it off.' : 'Booking it in puts it on the dashboard to do and invoice.'}</div>`;
+  }
   if (d === 'pending_approval') {
     return `<button class="btn btn-primary w-100" style="justify-content:center;background:var(--green-dark);" onclick="approveToMap()">
       ${icon('mapPin', 14)}Put on Map
@@ -2146,6 +2162,25 @@ function renderDispatchButton() {
       </button>`;
   }
   return '';
+}
+
+// An amendment (or a client's report request) goes from Pending (or the map)
+// straight to office work: no database, no surveyor, invoice when done.
+async function bookInAmendment() {
+  try {
+    const updates = {
+      dispatch_state: 'data_received',
+      plans_outstanding: false,
+      allocated_surveyor_id: null, allocated_at: null, allocation_rejected_at: null,
+      ...(job.axi_prepared ? {} : { axi_prepared: true, axi_prepared_at: new Date().toISOString(), database_plan: 'na' }),
+    };
+    await dbUpdate('jobs', `id=eq.${jobId}`, updates);
+    Object.assign(job, updates);
+    showToast('Booked in as office work');
+    renderJob();
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error');
+  }
 }
 
 async function approveToMap() {
@@ -2439,6 +2474,14 @@ async function deleteJob() {
   } catch (e) { showToast('Error: ' + e.message, 'error'); }
 }
 
+// Amendment time typed in the Financial edit box: agreed total = time fee +
+// urgency fee (a client's report request can carry one).
+function finMinutesChanged() {
+  const fee = amendmentFee(document.getElementById('finMinutes').value);
+  if (fee == null) return;
+  document.getElementById('finAgreed').value = (fee + urgencyFeeValue('finSurcharge')).toFixed(2);
+}
+
 async function saveFinancials() {
   // A blank box is "not set"; 0 is a real figure (it used to become null,
   // and urgency_surcharge can't be null, so Save failed: Trevor, 30 Nov).
@@ -2450,6 +2493,10 @@ async function saveFinancials() {
   // A pay figure typed by hand is kept when a surveyor claims the job
   // (surveyor_pay_override); otherwise claiming works it out from their rate.
   const patch = { agreed_amount, urgency_surcharge, surveyor_pay_amount };
+  if (document.getElementById('finMinutes')) {
+    const m = parseInt(document.getElementById('finMinutes').value, 10);
+    patch.time_minutes = m > 0 ? m : null;
+  }
   if (surveyor_pay_amount !== (job.surveyor_pay_amount ?? null)) patch.surveyor_pay_override = surveyor_pay_amount;
   try {
     await dbUpdate('jobs', `id=eq.${jobId}`, patch);

@@ -288,6 +288,9 @@ function jobStageLabel(job, long = false) {
   if (s === 'awaiting_client') {
     return job.invoice1_date ? 'Part Complete' : 'Awaiting Client · Not Invoiced';
   }
+  // Amendments skip the survey stages: once booked in they are office work
+  // until Report & Invoice Sent.
+  if (isAmendmentJob(job) && s === 'data_received') return long ? 'Amendment, office work: invoice when done' : 'Amendment · To Invoice';
   if (s === 'red' && job.plans_outstanding) return 'Unallocated · Awaiting Plans';
   if (s === 'orange' && job.plans_outstanding) return 'Allocated · Awaiting Plans';
   if (s === 'archived') return job.report_finalised ? 'Job Complete' : 'Archived';
@@ -343,6 +346,9 @@ const STATUS_HELP = {
   plans: { label: 'Awaiting plans',
     before: 'The job is on the map, but the plans have not arrived yet. Surveyors can still claim it. The SLA clock is running.',
     next: 'Chase the client for the plans, then press Plans Received on the job page.' },
+  amendment: { label: 'Amendment (office work)',
+    before: 'An amendment to a report (or a report to complete) was added with New job, or a client request was booked in. It never goes on the map.',
+    next: 'Do the work, then raise the invoice and press Report & Invoice Sent. The job is then complete.' },
   unaccepted: { label: 'Allocated, not accepted',
     before: 'You allocated the job to a surveyor but they have not accepted it (and the NDA) in the app yet.',
     next: 'Chase the surveyor, or open the job and Take Back to put it back on the map. You are emailed if it sits for 2 days.' },
@@ -414,6 +420,9 @@ function dispatchBadge(state, job, long = false) {
   // the red "Unallocated" (Trevor, 30 Nov 2026; amber pin on the map too).
   if (job && state === 'red' && job.allocated_surveyor_id && !job.surveyor_id && !job.allocation_rejected_at) {
     return `<span class="badge badge-elevated"${statusHelpAttr('unaccepted')}>${icon('clock', 12)}Allocated (pending)</span>`;
+  }
+  if (job && state === 'data_received' && isAmendmentJob(job)) {
+    return `<span class="badge badge-elevated"${statusHelpAttr('amendment')}>${icon('pencil', 12)}${jobStageLabel(job, long)}</span>`;
   }
   const m = getDispatchMeta(state);
   const label = job ? jobStageLabel(job, long) : m.label;
@@ -852,10 +861,70 @@ function escapeHtml(val) {
   return String(val).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// True when two names are the same apart from case and spacing. Many imported
+// firms have the firm's name in both the company and the contact name, which
+// printed as "Plus Rooms (Plus Rooms)" (Trevor, 8 Dec 2026).
+function sameName(a, b) {
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return !!norm(a) && norm(a) === norm(b);
+}
+
 function introducerLabel(c) {
   if (!c) return '';
-  if (c.company_name && c.full_name) return `${c.company_name} (${c.full_name})`;
+  if (c.company_name && c.full_name && !sameName(c.company_name, c.full_name)) return `${c.company_name} (${c.full_name})`;
   return c.company_name || c.full_name || c.email || 'Unnamed introducer';
+}
+
+// "Person (Company)" for a customer, or just one of them when they match.
+function personCompanyLabel(person, company) {
+  if (person && company && !sameName(person, company)) return `${person} (${company})`;
+  return person || company || '';
+}
+
+// Who has the job, for the jobs tables: the surveyor who accepted it, or the
+// one it is allocated to who hasn't accepted yet (amber). Office work
+// (amendments) has no surveyor. nameById maps surveyor id to name.
+function surveyorName(j, nameById) {
+  const id = j.surveyor_id || (j.allocated_surveyor_id && !j.allocation_rejected_at ? j.allocated_surveyor_id : null);
+  return id ? (nameById[id] || 'Unknown surveyor') : '';
+}
+function surveyorCell(j, nameById) {
+  if (j.surveyor_id) return `<span class="badge badge-accepted">${escapeHtml(surveyorName(j, nameById))}</span>`;
+  if (j.allocated_surveyor_id && !j.allocation_rejected_at) {
+    return `<span class="badge badge-elevated" title="Allocated, waiting for them to accept in the app">${icon('clock', 12)}${escapeHtml(surveyorName(j, nameById))}</span>`;
+  }
+  if (isAmendmentJob(j)) return '<span class="muted">Office</span>';
+  return '<span class="badge badge-low">Unclaimed</span>';
+}
+
+// ---- Amendments ----
+// Office work on a report already written: no survey, no surveyor, never on
+// the map. Trevor (8 Dec 2026): "just a record of work done (timed in minutes
+// @ £1.67 per minute)". Client requests from report-request.html are
+// job_type 'amendment' too (including "complete a report").
+const AMENDMENT_RATE_PER_MIN = 1.67;
+const AMENDMENT_MIN_FEE = 25;   // report-request.html: "minimum charge of £25 + VAT"
+
+function isAmendmentJob(j) {
+  return !!j && (j.job_type === 'amendment' || j.survey_type === 'amendment');
+}
+
+// Fee for the minutes worked, excl VAT, to the penny.
+function amendmentFee(minutes, rate = AMENDMENT_RATE_PER_MIN) {
+  const m = Number(minutes);
+  if (!(m > 0)) return null;
+  return Math.max(AMENDMENT_MIN_FEE, Math.round(m * rate * 100) / 100);
+}
+
+// Price of a quote link at the standard turnaround (what the customer pays
+// if they don't pick a faster one), or null if it can't be worked out.
+function quoteLinkPrice(l) {
+  const pr = l.prices || {}, std = Number(pr.surcharges?.['15days'] ?? 0);
+  let base = null;
+  if (pr.fixed != null) base = Number(pr.fixed);
+  else if (l.survey_type === 'decay_detection') base = pr.decay?.[l.decay_option || 'testing']?.[(l.decay_tree_count || 1) - 1] ?? null;
+  else base = pr.bands?.[l.tree_count_band] ?? null;
+  return base == null ? null : Number(base) + std;
 }
 
 // Reuses an existing client with the same email (whatever its type) so an

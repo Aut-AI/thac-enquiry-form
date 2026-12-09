@@ -62,7 +62,7 @@ function init() {
       </div>
       <div class="page-body">
         <div class="card">
-          <div class="hint" style="margin:0 0 12px;">Price a job here and send the customer a link. The link opens the website quote form with their survey, site postcode and price already filled in; they pick a turnaround and fill in their details. The price is held until the link expires (<a href="settings.html#prices">Settings › Quote prices</a>). Travel is included in the price and never shown separately.</div>
+          <div class="hint" style="margin:0 0 12px;">Price a job here and send the customer a link. The link opens the website quote form with their survey, site postcode and price already filled in; they pick a turnaround and fill in their details. The price is held until the link expires (<a href="settings.html#prices">Settings › Quote prices</a>). Travel is included in the price and never shown separately. Links not filled in yet also show in <a href="jobs.html?dispatch=pending_approval">Jobs › Pending</a>; once the customer fills one in it becomes a Pending job.</div>
           <div id="qlList"><div class="loading"><div class="spinner"></div></div></div>
         </div>
       </div>
@@ -109,12 +109,8 @@ function linkWhat(l) {
 
 // The price for what the link was made for, at the standard turnaround.
 function linkPrice(l) {
-  const pr = l.prices || {}, std = Number(pr.surcharges?.['15days'] ?? 0);
-  let base = null;
-  if (pr.fixed != null) base = Number(pr.fixed);
-  else if (l.survey_type === 'decay_detection') base = pr.decay?.[l.decay_option || 'testing']?.[(l.decay_tree_count || 1) - 1] ?? null;
-  else base = pr.bands?.[l.tree_count_band] ?? null;
-  return base == null ? 'Custom' : gbp(base + std) + (pr.fixed != null ? ' <span class="muted" style="font-size:11px;">set</span>' : '');
+  const price = quoteLinkPrice(l);
+  return price == null ? 'Custom' : gbp(price) + (l.prices?.fixed != null ? ' <span class="muted" style="font-size:11px;">set</span>' : '');
 }
 
 function renderLinks() {

@@ -188,9 +188,9 @@ a:focus-visible, .stop:focus-visible { outline: 2px solid var(--brand-2); outlin
       <div class="stage-id"><span class="tag"><span class="dot d-pending"></span>Pending</span>
         <small>Off the map. A website quote not yet accepted, or a job you took off the map.</small></div>
       <div class="stage-body">
-        <div class="col"><h4>Typically</h4><p>The customer hasn't accepted the quote yet. Amendment requests also wait here, since they need no site visit.</p></div>
-        <div class="col"><h4>Moves on when</h4><ul><li>The customer accepts the quote, or</li><li>you press <span class="btn">Put on Map</span> on the job page.</li></ul></div>
-        <div class="col"><h4>What happens</h4><p>The job goes on the map as Unallocated.</p></div>
+        <div class="col"><h4>Typically</h4><p>The customer hasn't accepted the quote yet. Quote links you have sent but the customer hasn't filled in also show in the Pending tab. Amendment requests from clients wait here too, since they need no site visit.</p></div>
+        <div class="col"><h4>Moves on when</h4><ul><li>The customer accepts the quote, or</li><li>you press <span class="btn">Put on Map</span> on the job page, or</li><li>for an amendment, <span class="btn">Book In as Office Work</span>.</li></ul></div>
+        <div class="col"><h4>What happens</h4><p>The job goes on the map as Unallocated. An amendment never goes on the map: it goes straight to the office as <b>Amendment · To Invoice</b>, finished with Report &amp; Invoice Sent.</p></div>
       </div>
     </article>
 
@@ -243,6 +243,16 @@ a:focus-visible, .stop:focus-visible { outline: 2px solid var(--brand-2); outlin
         <div class="col"><h4>Office does</h4><p>Picks up the data and finishes the job one of three ways, from <b>Finish the job</b> on the job page.</p></div>
         <div class="col"><h4>Finish the job</h4><ul><li><span class="btn">Report &amp; Invoice Sent</span>: records the invoice. <b>Job complete</b>.</li><li><span class="btn">Tree Data Sent, Part Invoiced</span>: records the part invoice. Awaiting client.</li><li><span class="btn">Tree Data Sent, Not Invoiced</span>: Awaiting client.</li></ul></div>
         <div class="col"><h4>Note</h4><p>Raise the invoice in QuickBooks first. The CRM records it for the dashboard totals and overdue flags. Sending the report and invoicing are one step.</p></div>
+      </div>
+    </article>
+
+    <article class="stage" id="amendment">
+      <div class="stage-id"><span class="tag"><span class="dot d-orange"></span>Amendment · To Invoice</span>
+        <small>Office work on a report: no map, no surveyor, no database. Shown on the dashboard until it is invoiced.</small></div>
+      <div class="stage-body">
+        <div class="col"><h4>Gets here when</h4><ul><li>You add a <span class="btn">New job</span> with survey type <b>Amendment</b>, or</li><li>you press <span class="btn">Book In as Office Work</span> on a client's amendment request.</li></ul></div>
+        <div class="col"><h4>Time and fee</h4><p>Type the minutes worked and the fee fills itself in at £1.67 a minute (minimum £25). Change the minutes later under Financial, Edit. Leave the time blank if the work isn't done yet.</p></div>
+        <div class="col"><h4>Finish</h4><p>Raise the invoice, then <span class="btn">Report &amp; Invoice Sent</span>. <b>Job complete</b>.</p></div>
       </div>
     </article>
 

@@ -27,6 +27,10 @@ let filterOpen = false;
 let activeReports = 'all';   // all | db_todo | report_todo (office to-dos)
 let activeSurveyor = 'all';  // all | none | surveyor id
 let surveyorList = [];
+let surveyorNameById = {};
+// Quote links sent but not filled in yet. They show in the Pending tab
+// alongside website quotes awaiting the customer (Trevor, 8 Dec 2026).
+let pendingLinks = [];
 // Soonest SLA deadline first (Trevor, 2 Dec 2026)
 let sort = { key: 'sla', dir: 'asc' };
 
@@ -73,27 +77,72 @@ async function loadJobs() {
       'limit': 1000
     });
 
-    const [surveyors, introducers] = await Promise.all([
+    const [surveyors, introducers, links] = await Promise.all([
       dbGet('surveyors', { 'select': 'id,full_name,status', 'order': 'full_name.asc' }),
       loadIntroducers(),
+      loadPendingLinks(),
     ]);
+    pendingLinks = links;
     introducerById = {};
     introducers.forEach(i => { introducerById[i.id] = i; });
     const usedIntro = new Set((jobsData || []).map(j => j.introducer_client_id).filter(Boolean));
     introducerList = introducers.filter(i => usedIntro.has(i.id));
-    const surveyorNameById = {};
+    surveyorNameById = {};
     (surveyors || []).forEach(s => { surveyorNameById[s.id] = s.full_name; });
     surveyorList = (surveyors || []).filter(s => s.status !== 'archived' || allJobsHaveSurveyor(jobsData, s.id));
 
     allJobs = (jobsData || []).map(job => ({
       ...job,
-      surveyor_name: job.surveyor_id ? (surveyorNameById[job.surveyor_id] || 'Unknown surveyor') : null,
+      surveyor_name: surveyorName(job, surveyorNameById) || null,
     }));
 
     renderTable();
   } catch (e) {
     document.getElementById('jobsTable').innerHTML = `<div class="empty-state"><p>Error: ${e.message}</p></div>`;
   }
+}
+
+// Live quote links: not cancelled, not filled in, not expired. A link that
+// has been filled in is a Pending job of its own, so it drops out of here.
+async function loadPendingLinks() {
+  try {
+    const rows = await dbGet('quote_links', {
+      'select': 'id,created_at,survey_type,tree_count_band,decay_tree_count,decay_option,site_postcode,customer_name,customer_email,customer_company,prices,expires_at,sent_at,sent_to,opened_at',
+      'submitted_at': 'is.null',
+      'cancelled_at': 'is.null',
+      'expires_at': `gt.${new Date().toISOString()}`,
+      'order': 'created_at.desc',
+      'limit': 300,
+    });
+    return (rows || []).map(l => ({
+      _link: l,
+      id: l.id,
+      reference: null,
+      created_at: l.created_at,
+      survey_type: l.survey_type,
+      site_postcode: l.site_postcode,
+      dispatch_state: 'pending_approval',
+      billing_contact_name: l.customer_name || l.customer_company || l.customer_email || l.sent_to || '',
+      agreed_amount: quoteLinkPrice(l),
+    }));
+  } catch (e) {
+    console.warn('Quote links not loaded:', e);
+    return [];
+  }
+}
+
+// Quote links only show in the Pending tab, and only when no filter that is
+// about jobs (urgency, surveyor, introducer, office to-dos) is narrowing it.
+function linksShown() {
+  return activeFilter === 'pending_approval' && activeUrgency === 'all' && activeReports === 'all'
+    && ['all', 'none'].includes(activeSurveyor) && ['all', 'none'].includes(activeIntroducer);
+}
+
+function linkStageBadge(l) {
+  const [label, title] = l.opened_at ? [`Link opened ${timeAgo(l.opened_at)}`, 'The customer has opened the link but not filled it in yet']
+    : l.sent_at ? [`Link sent ${timeAgo(l.sent_at)}`, 'Emailed to the customer, not opened yet']
+    : ['Quote link made', 'Copied or not sent yet'];
+  return `<span class="badge badge-low" title="${title}. Expires ${formatDate(l.expires_at)}.">${icon('link', 12)}${escapeHtml(label)}</span>`;
 }
 
 function renderTable() {
@@ -128,11 +177,15 @@ function renderTable() {
     filtered = filtered.filter(j => !j.report_drafted);
   }
 
+  // A job allocated to a surveyor who hasn't accepted yet counts as theirs.
+  const withSurveyor = j => j.surveyor_id || (j.allocated_surveyor_id && !j.allocation_rejected_at ? j.allocated_surveyor_id : null);
   if (activeSurveyor === 'none') {
-    filtered = filtered.filter(j => !j.surveyor_id);
+    filtered = filtered.filter(j => !withSurveyor(j));
   } else if (activeSurveyor !== 'all') {
-    filtered = filtered.filter(j => j.surveyor_id === activeSurveyor);
+    filtered = filtered.filter(j => withSurveyor(j) === activeSurveyor);
   }
+
+  if (linksShown()) filtered = filtered.concat(pendingLinks);
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -177,9 +230,7 @@ function renderTable() {
   });
 
   const rows = filtered.map(j => {
-    const surveyorCell = j.surveyor_name
-      ? `<span class="badge badge-accepted">${j.surveyor_name}</span>`
-      : '<span class="badge badge-low">Unclaimed</span>';
+    if (j._link) return linkRow(j);
     const infoStatus = j.extended_info_received ? `<span class="badge badge-accepted">${icon('checkCircle')}Received</span>` : `<span class="badge badge-low">${icon('clock')}Pending</span>`;
     return `
     <tr onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
@@ -194,7 +245,7 @@ function renderTable() {
       <td>${j.sla_deadline ? formatDate(j.sla_deadline) : '<span class="muted">—</span>'}${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
       <td>${urgencyColorBadge(j.urgency_state)}</td>
       <td>${dispatchBadge(j.dispatch_state, j)}</td>
-      <td>${surveyorCell}</td>
+      <td>${surveyorCell(j, surveyorNameById)}</td>
       <td onclick="event.stopPropagation()">${databaseSelect(j, 'setDatabase')}</td>
       <td class="tick-cell" onclick="event.stopPropagation()">${progressTick(j, 'report_drafted')}</td>
       <td>${j.agreed_amount ? '£' + Number(j.agreed_amount).toLocaleString() : '<span class="muted">—</span>'}</td>
@@ -224,6 +275,34 @@ function renderTable() {
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
+}
+
+// A quote link in the Pending tab. Opens the Quote Links page.
+function linkRow(j) {
+  const l = j._link;
+  const what = l.survey_type === 'decay_detection'
+    ? `${l.decay_tree_count || '?'} tree${l.decay_tree_count == 1 ? '' : 's'}`
+    : (l.tree_count_band ? `${l.tree_count_band} trees` : '');
+  const name = l.customer_name || l.customer_company || l.customer_email || l.sent_to || '';
+  const company = l.customer_name && l.customer_company && !sameName(l.customer_name, l.customer_company) ? l.customer_company : '';
+  return `
+    <tr onclick="window.location.href='quotes.html'" style="cursor:pointer" title="Quote link: open Quote Links to copy, resend or cancel it">
+      <td><div class="ref" style="display:inline-flex;align-items:center;gap:5px;">${icon('link', 13)}Quote link</div></td>
+      <td>${name ? escapeHtml(name) : '<span class="muted">—</span>'}${company ? `<div class="muted" style="font-size:12px;">${escapeHtml(company)}</div>` : ''}</td>
+      <td><span class="muted">${escapeHtml(l.site_postcode || '—')}</span></td>
+      <td><span class="muted">—</span></td>
+      <td>${formatDate(l.created_at)}</td>
+      <td>${getSurveyLabel(l.survey_type)}${what ? `<div class="muted" style="font-size:12px;">${escapeHtml(what)}</div>` : ''}</td>
+      <td>${escapeHtml(l.site_postcode || '—')}</td>
+      <td><span class="muted">—</span></td>
+      <td><span class="muted">Customer picks</span></td>
+      <td><span class="muted">—</span></td>
+      <td>${linkStageBadge(l)}</td>
+      <td><span class="muted">—</span></td>
+      <td><span class="muted">—</span></td>
+      <td></td>
+      <td>${j.agreed_amount != null ? '£' + Number(j.agreed_amount).toLocaleString() : '<span class="muted">Custom</span>'}</td>
+    </tr>`;
 }
 
 const STATUS_FILTERS = [
@@ -256,7 +335,7 @@ function isActiveJob(j) {
 
 function statusCount(key) {
   if (key === 'all') return allJobs.filter(isActiveJob).length;
-  return allJobs.filter(j => matchesStatus(j, key)).length;
+  return allJobs.filter(j => matchesStatus(j, key)).length + (key === 'pending_approval' ? pendingLinks.length : 0);
 }
 
 // 'plans' and 'unaccepted' are views across stages, not stages themselves.
