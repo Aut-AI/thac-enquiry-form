@@ -685,6 +685,11 @@
             <div class="form-group"><label>Main email(s)</label><input class="form-control" id="nj_f_email" autocomplete="off"></div>
             <div class="form-group"><label>Phone</label><input class="form-control" id="nj_f_phone" type="tel" autocomplete="off"></div>
             <div class="form-group"><label>Usual fee (£, if fixed)</label><input class="form-control" id="nj_f_fee" type="number" min="0" step="0.01"></div>
+            <div class="form-group full"><label>Address line 1</label><input class="form-control" id="nj_f_a1" autocomplete="off"></div>
+            <div class="form-group"><label>Address line 2</label><input class="form-control" id="nj_f_a2" autocomplete="off"></div>
+            <div class="form-group"><label>Town / city</label><input class="form-control" id="nj_f_city" autocomplete="off"></div>
+            <div class="form-group"><label>County</label><input class="form-control" id="nj_f_county" autocomplete="off"></div>
+            <div class="form-group"><label>Postcode</label><input class="form-control" id="nj_f_pc" style="text-transform:uppercase" autocomplete="off"></div>
             <div class="form-group full"><label>Usually bill</label>
               <select class="form-control" id="nj_f_bill"><option value="introducer">The firm</option><option value="end_client">Their client</option></select></div>
           </div>
@@ -692,7 +697,9 @@
         </div>`;
       $('nj_f_add').onclick = async () => {
         const c = { type: 'agent', company_name: val('nj_f_company'), email: val('nj_f_email'), phone: val('nj_f_phone'),
-          default_fee: val('nj_f_fee'), default_bill_to: val('nj_f_bill') };
+          default_fee: val('nj_f_fee'), default_bill_to: val('nj_f_bill'),
+          address_line_1: val('nj_f_a1'), address_line_2: val('nj_f_a2'), address_city: val('nj_f_city'),
+          address_county: val('nj_f_county'), address_postcode: val('nj_f_pc') };
         const problem = checkCustomer(c);
         if (problem) { showToast(problem, 'error'); return; }
         try {
