@@ -268,7 +268,7 @@ function slaCountdown(dateStr) {
 async function loadUrgencyDashboard() {
   try {
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,agreed_amount,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before',
+      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,survey_date_confirmed,agreed_amount,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before',
       'is_archived': 'not.eq.true',
       'order': 'created_at.desc',
       'limit': 500
@@ -354,6 +354,7 @@ function renderUrgencyTable() {
       type:     j => getSurveyLabel(j.survey_type || j.job_type),
       address:  j => siteAddress(j),
       surveyor: j => surveyorName(j, surveyorNameById),
+      surveyDate: j => j.survey_date,
       sla:      j => j.sla_deadline,
       value:    j => j.agreed_amount == null ? null : Number(j.agreed_amount),
       dispatch: j => DISPATCH_ORDER[j.dispatch_state] ?? 99,
@@ -367,12 +368,14 @@ function renderUrgencyTable() {
           onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
         <td>
           <div class="ref">${j.reference || '—'}</div>
-          <div class="muted">${j.survey_date ? formatDate(j.survey_date) : 'No date set'}</div>
         </td>
         <td>${getSurveyLabel(j.survey_type || j.job_type)}</td>
         <td>${j.introducer_client_id ? escapeHtml(introducerLabel(introducerById[j.introducer_client_id])) : '<span class="muted">Direct</span>'}</td>
         <td class="addr-cell" title="${escapeHtml([siteAddress(j), j.site_postcode].filter(Boolean).join(', '))}">${siteAddress(j) ? escapeHtml(siteAddress(j)) : (j.site_postcode ? escapeHtml(j.site_postcode) : '<span class="muted">—</span>')}</td>
         <td>${surveyorCell(j, surveyorNameById)}</td>
+        <td>${j.survey_date
+          ? `<div>${formatDate(j.survey_date)}</div>${j.survey_date_confirmed ? '' : '<div style="font-size:11.5px;color:#c2620c;font-weight:600;">Proposed</div>'}`
+          : '<span class="muted">TBA</span>'}</td>
         <td>${j.sla_deadline ? `<div>${formatDate(j.sla_deadline)}</div>` : ''}<div style="font-size:12px;">${slaCountdown(j.sla_deadline)}</div>${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
         <td>${j.agreed_amount ? '£' + Number(j.agreed_amount).toLocaleString() : '—'}</td>
         <td>${dispatchBadge(j.dispatch_state, j)}</td>
@@ -401,6 +404,7 @@ function renderUrgencyTable() {
             ${sortTh('Introducer', 'introducer', sort)}
             ${sortTh('Site address', 'address', sort)}
             ${sortTh('Surveyor', 'surveyor', sort)}
+            ${sortTh('Survey Date', 'surveyDate', sort)}
             ${sortTh('SLA Deadline', 'sla', sort)}
             ${sortTh('Value', 'value', sort)}
             ${sortTh('Stage', 'dispatch', sort)}
