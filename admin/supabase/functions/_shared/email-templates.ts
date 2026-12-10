@@ -18,7 +18,9 @@ export const REPLY_TO_ADDRESS = 'trevor@heapsarboriculture.co.uk';
 // and customer-facing quote/acceptance emails) to Nick while validating the
 // new Resend account and the Trevor cutover. Set to null once testing is
 // done and this should stop.
-export const TESTING_CC: string | null = 'nick@aut-ai.com';
+// Off since 2026-12-10: each CC counts as a separate email against Resend's
+// daily quota, so it was doubling usage. Set back to 'nick@aut-ai.com' to re-enable.
+export const TESTING_CC: string | null = null;
 
 // The tree logo (no text), the same image the CRM sidebar and the app use.
 // Hosted on the CRM site because email clients need an absolute https image;
