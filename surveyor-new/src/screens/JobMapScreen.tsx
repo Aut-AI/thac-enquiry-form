@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text, TouchableOpacity, Alert, Modal, ScrollView } from 'react-native';
 import MapView, { Marker, Callout, Region } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -7,6 +7,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { supabase } from '../lib/supabase';
 import { loadPayContext, payFor } from '../lib/pay';
 import { fetchServiceOutcodes, extractOutcode } from '../lib/outcode';
+import { clusterJobs, sameSpot, MapRegion, MapSize } from '../lib/cluster';
 import { Job, RootStackParamList } from '../types';
 
 const URGENCY_COLORS: Record<string, string> = {
@@ -44,6 +45,7 @@ const MINE_COLOR = '#16a34a';
 // Allocated to me by the office, not accepted yet (amber, like the CRM map).
 const PENDING_COLOR = '#f59e0b';
 const MINE_STATE_LABELS: Record<string, string> = { orange: 'Allocated to you' };
+const START_REGION: MapRegion = { latitude: 51.5, longitude: -1.5, latitudeDelta: 3, longitudeDelta: 3 };
 
 function isPendingMine(job: any, me: string | null | undefined): boolean {
   return !!me && job.dispatch_state === 'red' && job.allocated_surveyor_id === me
@@ -55,6 +57,11 @@ export default function JobMapScreen() {
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState<Job | null>(null);
   const [myId,    setMyId]    = useState<string | null>(null);
+  // Jobs at one spot that zooming can't separate: picked from a list.
+  const [group,   setGroup]   = useState<Job[] | null>(null);
+  const [region,  setRegion]  = useState<MapRegion>(START_REGION);
+  const [mapSize, setMapSize] = useState<MapSize | null>(null);
+  const mapRef = useRef<MapView>(null);
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   useFocusEffect(useCallback(() => { loadJobs(); }, []));
@@ -145,21 +152,53 @@ export default function JobMapScreen() {
   const mineCount = jobs.length - availableCount - pendingCount;
   const pinColor = (job: Job) => isPendingMine(job, myId) ? PENDING_COLOR
     : job.dispatch_state === 'red' ? AVAILABLE_COLOR : MINE_COLOR;
+  // A bubble takes the colour that most needs attention among its jobs.
+  const groupColor = (members: Job[]) =>
+    members.some(j => pinColor(j) === AVAILABLE_COLOR) ? AVAILABLE_COLOR
+    : members.some(j => pinColor(j) === PENDING_COLOR) ? PENDING_COLOR : MINE_COLOR;
+  const clusters = clusterJobs(jobs, region, mapSize);
+
+  function openCluster(members: Job[]) {
+    const pts = members.map(j => ({ latitude: j.site_lat!, longitude: j.site_lng! }));
+    if (sameSpot(pts) || region.latitudeDelta < 0.002) {
+      setGroup(members);
+      return;
+    }
+    mapRef.current?.fitToCoordinates(pts, {
+      edgePadding: { top: 120, right: 80, bottom: 120, left: 80 },
+      animated: true,
+    });
+  }
 
   return (
     <View style={s.container}>
       <MapView
+        ref={mapRef}
         style={s.map}
-        initialRegion={{ latitude: 51.5, longitude: -1.5, latitudeDelta: 3, longitudeDelta: 3 }}
+        initialRegion={region}
         showsUserLocation
+        onLayout={e => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+        onRegionChangeComplete={r => setRegion(r)}
       >
-        {jobs.map(job => (
+        {clusters.map(c => c.members.length === 1 ? (
           <Marker
-            key={job.id}
-            coordinate={{ latitude: job.site_lat!, longitude: job.site_lng! }}
-            pinColor={pinColor(job)}
-            onPress={() => setPreview(job)}
+            key={c.key}
+            coordinate={c.coordinate}
+            pinColor={pinColor(c.members[0])}
+            onPress={() => setPreview(c.members[0])}
           />
+        ) : (
+          // A custom view, not a native pin, so MapKit never hides it.
+          <Marker
+            key={c.key}
+            coordinate={c.coordinate}
+            anchor={{ x: 0.5, y: 0.5 }}
+            onPress={() => openCluster(c.members)}
+          >
+            <View style={[s.cluster, { backgroundColor: groupColor(c.members) }]}>
+              <Text style={s.clusterText}>{c.members.length}</Text>
+            </View>
+          </Marker>
         ))}
       </MapView>
 
@@ -182,6 +221,27 @@ export default function JobMapScreen() {
       <TouchableOpacity style={s.refresh} onPress={loadJobs}>
         <Text style={s.refreshText}>↻</Text>
       </TouchableOpacity>
+
+      <Modal transparent visible={!!group} animationType="fade" onRequestClose={() => setGroup(null)}>
+        <TouchableOpacity style={s.modalOverlay} onPress={() => setGroup(null)} activeOpacity={1}>
+          <View style={s.previewCard} onStartShouldSetResponder={() => true}>
+            <Text style={s.groupTitle}>{group?.length} jobs at this spot</Text>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {(group || []).map(job => (
+                <TouchableOpacity
+                  key={job.id}
+                  style={[s.groupRow, { borderLeftColor: pinColor(job) }]}
+                  onPress={() => { setGroup(null); setPreview(job); }}
+                >
+                  <Text style={s.groupRef}>{job.reference || job.site_postcode || 'Job'}</Text>
+                  <Text style={s.previewType}>{SURVEY_LABELS[job.survey_type] || job.survey_type}</Text>
+                  {job.surveyor_pay_amount ? <Text style={s.previewPay}>£{job.surveyor_pay_amount.toFixed(0)}</Text> : null}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <Modal transparent visible={!!preview} animationType="fade" onRequestClose={() => setPreview(null)}>
         <TouchableOpacity style={s.modalOverlay} onPress={() => setPreview(null)} activeOpacity={1}>
@@ -283,4 +343,14 @@ const s = StyleSheet.create({
   previewPay: { fontSize: 16, fontWeight: '700', color: '#16a34a', marginTop: 2 },
   previewButton: { marginTop: 16, backgroundColor: '#1a3c2e', borderRadius: 6, paddingVertical: 10, alignItems: 'center' },
   previewButtonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  cluster: {
+    minWidth: 40, height: 40, borderRadius: 20, paddingHorizontal: 8,
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 3, borderColor: '#fff',
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 4,
+  },
+  clusterText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  groupTitle: { fontSize: 16, fontWeight: '700', color: '#1a3c2e', marginBottom: 10 },
+  groupRow: { borderLeftWidth: 5, paddingLeft: 10, paddingVertical: 8, marginBottom: 8, backgroundColor: '#f9fafb', borderRadius: 6 },
+  groupRef: { fontSize: 15, fontWeight: '700', color: '#1a3c2e' },
 });
