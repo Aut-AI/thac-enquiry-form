@@ -201,6 +201,30 @@ export async function sendAlert(alert: AlertType, subject: string, html: string)
 }
 
 // ── Survey type labels ──────────────────────────────────────
+// ── Standard quote wording ──────────────────────────────────
+// Trevor's text for each survey type (Settings > Quote wording, 11 Dec 2026),
+// from pricing_settings.quote_wording. Returned as escaped paragraphs for the
+// quote emails; empty when there is none or it can't be read.
+export async function quoteWordingHtml(surveyType: string | null | undefined): Promise<string> {
+  if (!surveyType) return '';
+  try {
+    const key = Deno.env.get('SB_THAC_SERVICE_ROLE_KEY') || '';
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/pricing_settings?select=quote_wording&limit=1`, {
+      headers: serviceKeyHeaders(key),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const text = (await res.json())?.[0]?.quote_wording?.[surveyType];
+    if (!text || !String(text).trim()) return '';
+    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(text).trim().split(/\n\s*\n/)
+      .map(par => `<p style="font-size:13.5px; line-height:1.6; color:#33403a;">${esc(par.trim()).replace(/\n/g, '<br/>')}</p>`)
+      .join('');
+  } catch (e) {
+    console.error('quote_wording unreadable:', e);
+    return '';
+  }
+}
+
 export const SURVEY_LABELS: Record<string, string> = {
   bs5837:           'BS5837 Tree Survey (Planning)',
   vta:              'Visual Tree Assessment',

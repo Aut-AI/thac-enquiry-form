@@ -318,7 +318,7 @@
       <p class="uc-purpose">This is where a website job becomes real and goes on the map.</p>
       <ol class="steps">
         <li>From the quote email, click <b>Accept Quote</b>.
-          <div class="expect">Expect: the quote details load (reference, survey type, postcode, deadline, price). In the CRM the job moves straight to <b>Unallocated</b> and appears as a red pin on the Live Map and in surveyors' apps within their area. The paying and report-to customers are linked to the job.</div></li>
+          <div class="expect">Expect: the quote details load (reference, survey type, postcode, deadline, price). In the CRM the job moves straight to <b>Unallocated</b> and appears as a red pin on the Live Map and in surveyors' apps within their area. The paying and report-to customers are linked to the job. On the dashboard and Jobs list the row is red with a <b>New · from website</b> tag until someone in the office opens the job; opening it clears the tag.</div></li>
         <li>Fill in billing contact, end client, report addressee and site access, then confirm.
           <div class="expect">Expect: a success message. The job page shows <b>Details Received</b>. Trevor gets a "quote accepted" email saying the job is on the map and the database needs creating. The customer gets a second email linking to <code>confirm-quote.html</code>.</div></li>
         <li>(Optional) Follow that second link and add anything missed.
@@ -344,6 +344,8 @@
       <ol class="steps">
         <li>Click <b>New job</b>. Pick an existing customer, or add one on the New customer tab. Customers are matched by email, so nobody is added twice.
           <div class="expect">Expect: the reference box suggests the next free <code>TH</code> number. A reference already in use is refused.</div></li>
+        <li>Choose <b>The client directly</b>. Section 2 is the client: name, company, phones, emails and address. Section 3 is the site. Tick <b>The site is at the client's address</b>.
+          <div class="expect">Expect: the client comes before the site (Trevor, 10 Dec 2026). Picking an existing customer fills in their address too. The tick copies the address and postcode into the site boxes and drops the pin. A new client is saved with their company and address, and the invoice address defaults to it when billing the client. A job made in New job is never tagged "New · from website".</div></li>
         <li>Choose survey type, site postcode, deadline and agreed fee. Leave <b>Start as</b> on <i>On the map (Unallocated)</i> and create the job.
           <div class="expect">Expect: the job page opens as <b>Unallocated</b>, with urgency and SLA date worked out (working days, weekends skipped). It is a red pin on the map straight away. Trevor gets a "New job on map, database to create" email.</div></li>
         <li>For an amendment Trevor does himself, choose survey type <b>Amendment</b> and type the <b>Time spent (minutes)</b>.
@@ -462,12 +464,12 @@
       <div class="uc-head"><span class="uc-title">Send a quote link</span><span class="uc-where">quotes.html, website form ?quote=</span></div>
       <p class="uc-purpose">Price a job in the office and send the customer a link to the website form with the price held for 12 months (Trevor, 28 and 30 Nov 2026).</p>
       <ol class="steps">
-        <li>Quote Links &gt; <b>New quote link</b>. Pick the survey, tree band (or trees and option for decay detection), postcode and customer. Optionally set your own price.
+        <li>Quote Links &gt; <b>New quote link</b>. Pick the survey, tree band (or trees and option for decay detection), site address, postcode and customer. Optionally set your own price.
           <div class="expect">Expect: a preview of the prices per turnaround, with travel for the postcode included (never itemised). A warning if the postcode isn't in Travel Cost Areas.</div></li>
         <li>Create, then <b>Copy link</b> or <b>Email it</b>.
           <div class="expect">Expect: the list shows Sent, then Opened when the customer opens it. Until the customer fills it in, it also shows in <b>Jobs › Pending</b> as "Quote link" with the price; clicking it opens Quote Links.</div></li>
         <li>Open the link as the customer.
-          <div class="expect">Expect: the form opens on the quote step with the banner "These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name and email are filled in.</div></li>
+          <div class="expect">Expect: the form opens on the quote step with the banner "Survey at <i>site address, postcode</i>. These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name, email and site street are filled in. Under the prices is the standard wording for that survey type from <b>Settings › Quote prices › Quote wording</b> (one box per survey type; Stage 2 starts with Trevor's text of 11 Dec 2026). The quote link email and the quote email show the site address and the same wording.</div></li>
         <li>Submit.
           <div class="expect">Expect: the price is worked out again by the server from the link, the link shows Submitted with the job reference, and the normal quote email goes out. Opening the link again says it has already been accepted. A cancelled link says "no longer active"; an expired one gives the date it expired.</div></li>
       </ol>
@@ -517,7 +519,7 @@
       <div class="uc-head"><span class="uc-title">Find and claim a job</span><span class="uc-where">Jobs → Available · Map tab</span></div>
       <ol class="steps">
         <li>Open <b>Available</b>, or the <b>Map</b> tab.
-          <div class="expect">Expect: only jobs within your radius of your home postcode. On the map they're red pins, and your own allocated jobs are green. The pop-up for an available job shows its urgency.</div></li>
+          <div class="expect">Expect: only jobs within your radius of your home postcode. On the map they're red pins, and your own allocated jobs are green. The pop-up for an available job shows its urgency. From app 1.0.13, jobs close together show as one numbered bubble (e.g. <b>3</b>) instead of hiding each other; tapping it zooms in, and jobs at the very same spot open as a list to pick from.</div></li>
         <li>Open a job, tap <b>Claim This Job</b> and accept the NDA.
           <div class="expect">Expect: it's yours straight away. No one approves the claim. It moves to My Jobs as "Next: visit site, then tap Survey Done", and leaves everyone else's map.</div></li>
       </ol>
@@ -614,6 +616,6 @@
       </div>
     </div>
 
-    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column.</footer>
+    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column. Updated 2026-12-13: New · from website tag, quote wording and site address on quote links, New job client before site, app map bubbles.</footer>
   </main>
 </div>

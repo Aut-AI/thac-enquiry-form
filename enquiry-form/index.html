@@ -995,6 +995,9 @@
         </div>
       </div>
 
+      <!-- Trevor's standard wording for this survey type (Settings > Quote wording) -->
+      <div id="quoteWording" style="display:none;font-size:13.5px;color:#1a3a2a;background:#fafaf7;border:1px solid #e5e2d8;border-radius:10px;padding:14px 16px;margin-bottom:18px;line-height:1.6;white-space:pre-line;"></div>
+
       <div class="form-nav">
         <button class="btn btn-secondary" onclick="goTo('step-2-new')" id="step3Back">← Back</button>
         <button class="btn btn-primary" onclick="proceedFromQuote()">Continue →</button>
@@ -1491,12 +1494,21 @@ async function initQuoteLink() {
   if (q.customer_name) document.getElementById('newName').value = q.customer_name;
   if (q.customer_email) document.getElementById('newEmail').value = q.customer_email;
   if (q.customer_company) document.getElementById('newCompany').value = q.customer_company;
+  if (q.site_address) document.getElementById('newSiteStreet').value = q.site_address;
 
+  // Trevor, 11 Dec 2026: the site address on the quote, and his standard
+  // wording for the survey type (Settings > Quote wording) below the prices.
   const banner = document.getElementById('quoteLinkBanner');
+  const where = [q.site_address, q.site_postcode].filter(Boolean).join(', ');
   banner.innerHTML = `<strong>Your quote${q.customer_name ? ' for ' + escapeText(q.customer_name) : ''}</strong><br>
-    ${escapeText(SURVEY_TYPE_LABELS[q.survey_type] || 'Survey')} at ${escapeText(q.site_postcode)}.
+    ${escapeText(SURVEY_TYPE_LABELS[q.survey_type] || 'Survey')} at ${escapeText(where)}.
     These prices are held until ${formatLongDate(q.expires_at)}.${q.fixed_price ? '' : ` To change the number of trees, press Back.`}
     ${q.note ? `<div style="margin-top:10px;white-space:pre-line;">${escapeText(q.note)}</div>` : ''}`;
+  if (q.wording) {
+    const w = document.getElementById('quoteWording');
+    w.textContent = q.wording;
+    w.style.display = 'block';
+  }
   banner.style.display = 'block';
 
   showTreeFields();

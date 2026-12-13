@@ -445,26 +445,43 @@
         </div>
       </div>
 
-      <div class="ent-section">2. Site and <span class="nj_ec">end client</span></div>
+      <!-- The client first, then the site (Trevor, 10 Dec 2026). -->
+      <div class="ent-section">2. <span class="nj_ecU">End client</span></div>
       <div class="ent-grid">
+        <div class="form-group full" id="nj_endPickWrap"><label>End client: already on the system?</label>
+          <div id="nj_endPick"></div>
+          <div class="ent-hint">Pick them to fill in the details below. Someone new is saved as a customer when you create the job.</div></div>
+        <div class="form-group"><label><span class="nj_ecU">End client</span> name</label>
+          <input class="form-control" id="nj_endname" autocomplete="off" placeholder="Homeowner, policyholder..."></div>
+        <div class="form-group"><label>Company</label>
+          <input class="form-control" id="nj_endcompany" autocomplete="off" placeholder="If they're a company"></div>
+        <div class="form-group"><label><span class="nj_ecU">End client</span> phone(s)</label>
+          <input class="form-control" id="nj_endphone" autocomplete="off" placeholder="Separate several with commas"></div>
+        <div class="form-group"><label><span class="nj_ecU">End client</span> email(s)</label>
+          <input class="form-control" id="nj_endemail" autocomplete="off" placeholder="Separate several with commas"></div>
+        <div class="form-group full"><label>Address line 1</label>
+          <input class="form-control" id="nj_ea1" autocomplete="off"></div>
+        <div class="form-group"><label>Address line 2</label>
+          <input class="form-control" id="nj_ea2" autocomplete="off"></div>
+        <div class="form-group"><label>Town / city</label>
+          <input class="form-control" id="nj_ecity" autocomplete="off"></div>
+        <div class="form-group"><label>Postcode</label>
+          <input class="form-control" id="nj_epc" style="text-transform:uppercase" autocomplete="off"></div>
+      </div>
+
+      <div class="ent-section">3. Site</div>
+      <div class="ent-grid">
+        <div class="form-group full"><label style="display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;">
+          <input type="checkbox" id="nj_siteSame" style="width:auto;"><span>The site is at the <span class="nj_ec">end client</span>'s address</span></label></div>
         <div class="form-group full"><label>Site address</label>
           <input class="form-control" id="nj_street" autocomplete="off" placeholder="Building or house number and street, e.g. Southampton Lighthouse International Church, St Mary's Road"></div>
         <div class="form-group"><label>Site postcode <span class="req" id="nj_pcReq">*</span></label>
           <input class="form-control" id="nj_pc" style="text-transform:uppercase" autocomplete="off"></div>
         <div></div>
         ${pinBlock('nj_')}
-        <div class="form-group full" id="nj_endPickWrap"><label>End client: already on the system?</label>
-          <div id="nj_endPick"></div>
-          <div class="ent-hint">Pick them to fill in the details below. Someone new is saved as a customer when you create the job.</div></div>
-        <div class="form-group"><label><span class="nj_ecU">End client</span> name</label>
-          <input class="form-control" id="nj_endname" autocomplete="off" placeholder="Homeowner, policyholder..."></div>
-        <div class="form-group"><label><span class="nj_ecU">End client</span> phone(s)</label>
-          <input class="form-control" id="nj_endphone" autocomplete="off" placeholder="Separate several with commas"></div>
-        <div class="form-group full"><label><span class="nj_ecU">End client</span> email(s)</label>
-          <input class="form-control" id="nj_endemail" autocomplete="off" placeholder="Separate several with commas"></div>
       </div>
 
-      <div class="ent-section">3. The job</div>
+      <div class="ent-section">4. The job</div>
       <div class="ent-grid">
         <div class="form-group"><label>Survey type <span class="req">*</span></label>
           <select class="form-control" id="nj_type"><option value="">Select...</option>${typeOpts}</select></div>
@@ -507,7 +524,7 @@
           </select></div>
       </div>
 
-      <div class="ent-section">4. Price and who to bill</div>
+      <div class="ent-section">5. Price and who to bill</div>
       <div class="ent-grid">
         <div class="form-group"><label>Fee (£, excl VAT)</label>
           <input class="form-control" id="nj_base" type="number" min="0" step="0.01" inputmode="decimal">
@@ -529,8 +546,8 @@
           <input class="form-control" id="nj_po" autocomplete="off" placeholder="If the client gave one"></div>
         <div></div>
         <div class="form-group full" id="nj_billAddrWrap"><label>Invoice address</label>
-          <textarea class="form-control" id="nj_billaddr" rows="3" placeholder="Leave blank if it's the site address"></textarea>
-          <div class="ent-hint">Where the invoice goes, if not the site (e.g. the client's home address).</div></div>
+          <textarea class="form-control" id="nj_billaddr" rows="3" placeholder="Leave blank to use the client's address above (or the site, if there isn't one)"></textarea>
+          <div class="ent-hint">Where the invoice goes, if not the client's address.</div></div>
         <div class="form-group full"><label>Notes</label>
           <textarea class="form-control" id="nj_notes" rows="3" placeholder="Internal notes (access, parking, who to ring...)"></textarea></div>
       </div>
@@ -713,14 +730,53 @@
       };
     }
 
+    // Fills the client boxes from a customer on the system. Only empty
+    // boxes, so nothing typed is lost (overwrite: true when picking an end client).
+    function fillClient(c, overwrite) {
+      const set = (id, v) => { if (overwrite || !val(id)) $(id).value = v || ''; };
+      // A firm whose contact name just repeats the company goes in Company only.
+      const sameFirm = c.company_name && c.full_name && sameName(c.company_name, c.full_name);
+      set('nj_endname', sameFirm ? '' : (c.full_name || ''));
+      set('nj_endcompany', c.company_name || '');
+      set('nj_endphone', c.phone || '');
+      set('nj_endemail', [c.email, c.other_emails].filter(Boolean).join(', '));
+      set('nj_ea1', c.address_line_1 || '');
+      set('nj_ea2', c.address_line_2 || '');
+      set('nj_ecity', c.address_city || '');
+      set('nj_epc', c.address_postcode || '');
+      copySiteIfSame();
+    }
+
+    // The client typed into section 2, as a new customer record.
+    function newClientRecord() {
+      const company = val('nj_endcompany');
+      return {
+        type: company && !val('nj_endname') ? 'company' : 'individual',
+        full_name: val('nj_endname'), company_name: company,
+        email: val('nj_endemail'), phone: val('nj_endphone'),
+        address_line_1: val('nj_ea1'), address_line_2: val('nj_ea2'),
+        address_city: val('nj_ecity'), address_postcode: val('nj_epc'),
+      };
+    }
+
+    // "The site is at the client's address": copy it into the site boxes and
+    // look up the pin, and keep copying while it's ticked.
+    function clientAddress() {
+      return { street: [val('nj_ea1'), val('nj_ea2')].filter(Boolean).join(', '), city: val('nj_ecity'), pc: val('nj_epc').toUpperCase() };
+    }
+    function copySiteIfSame() {
+      if (!$('nj_siteSame')?.checked) return;
+      const a = clientAddress();
+      $('nj_street').value = [a.street, a.city].filter(Boolean).join(', ');
+      if (a.pc && val('nj_pc').toUpperCase() !== a.pc) { $('nj_pc').value = a.pc; $('nj_pc').oninput?.(); }
+    }
+
     function renderDirectPick() {
       const box = $('nj_directPick');
       if (directClient) {
         box.innerHTML = `<div class="ent-chosen"><span><b>${escapeHtml(introducerLabel(directClient))}</b></span><button type="button" id="nj_dcChange">Change</button></div>`;
         $('nj_dcChange').onclick = () => { directClient = null; renderDirectPick(); };
-        if (!val('nj_endname')) $('nj_endname').value = directClient.full_name || directClient.company_name || '';
-        if (!val('nj_endemail')) $('nj_endemail').value = directClient.email || '';
-        if (!val('nj_endphone')) $('nj_endphone').value = directClient.phone || '';
+        fillClient(directClient, false);
         return;
       }
       box.innerHTML = pickerHtml('nj_dcQ', 'Search, or leave blank for someone new');
@@ -742,9 +798,7 @@
       box.innerHTML = pickerHtml('nj_ecQ', 'Search existing customers, or type below for someone new');
       wirePicker('nj_ecQ', contacts.filter(c => !firm || c.id !== firm.id), c => {
         endClient = c;
-        $('nj_endname').value = c.full_name || c.company_name || '';
-        $('nj_endphone').value = c.phone || '';
-        $('nj_endemail').value = [c.email, c.other_emails].filter(Boolean).join(', ');
+        fillClient(c, true);
         renderEndPick();
       }, name => { $('nj_ecQ_r').hidden = true; $('nj_endname').value = name; $('nj_endname').focus(); }, 'New client');
     }
@@ -783,6 +837,11 @@
       }, 500);
     };
 
+    $('nj_siteSame').onchange = () => {
+      if ($('nj_siteSame').checked) copySiteIfSame();
+    };
+    ['nj_ea1', 'nj_ea2', 'nj_ecity', 'nj_epc'].forEach(id => $(id).addEventListener('input', copySiteIfSame));
+
     // ---- save ----
     $('nj_save').onclick = async () => {
       const btn = $('nj_save');
@@ -797,8 +856,8 @@
       if (reference && usedRefs.has(reference.toLowerCase())) { showToast(`${reference} is already used by another job`, 'error'); return; }
       const bad = badEmail(val('nj_endemail'));
       if (bad) { showToast(`"${bad}" does not look like an email address`, 'error'); return; }
-      if (source === 'direct' && !directClient && !val('nj_endname') && !val('nj_endemail')) {
-        showToast('Enter the client\'s name or email', 'error'); return;
+      if (source === 'direct' && !directClient && !val('nj_endname') && !val('nj_endcompany') && !val('nj_endemail')) {
+        showToast('Enter the client\'s name, company or email', 'error'); return;
       }
       let newPerson = null;
       if (source === 'introducer' && val('nj_person') === '__new') {
@@ -817,7 +876,7 @@
         if (source === 'introducer') customerId = firm.id;
         else if (directClient) customerId = directClient.id;
         else {
-          const r = await createClientRecord({ type: 'individual', full_name: val('nj_endname'), email: val('nj_endemail'), phone: val('nj_endphone') });
+          const r = await createClientRecord(newClientRecord());
           customerId = r.id;
           if (r.existing) reusedNote = ` (matched the existing customer ${clientName(r.client)})`;
         }
@@ -829,7 +888,7 @@
           try {
             const nm = val('nj_endname').toLowerCase();
             const sameName = !val('nj_endemail') && nm && contacts.find(c => (c.full_name || '').toLowerCase() === nm);
-            if (!sameName) await createClientRecord({ type: 'individual', full_name: val('nj_endname'), email: val('nj_endemail'), phone: val('nj_endphone') });
+            if (!sameName) await createClientRecord(newClientRecord());
           } catch (e) { console.warn('End client not saved as a customer:', e); }
         }
 
@@ -841,9 +900,14 @@
         const days = (URGENCY_TIERS[urgency_state] || {}).days || tierBy[deadline]?.days;
         const base = val('nj_base'), urg = isAmend ? 0 : urgencyFeeValue('nj_urg');
         const isDecay = survey_type === 'decay_detection';
+        const endLabel = personCompanyLabel(val('nj_endname'), val('nj_endcompany')) || null;
         const billingName = billTo === 'introducer'
           ? (person?.full_name ? personCompanyLabel(person.full_name, firm.company_name || firm.full_name) : introducerLabel(firm))
-          : (val('nj_endname') || directClient?.full_name || null);
+          : (endLabel || directClient?.full_name || null);
+        // Invoice address: what was typed for it, else the client's address.
+        const ca = clientAddress();
+        const clientAddrText = [ca.street, ca.city, ca.pc].filter(Boolean).join('\n');
+        const billAddr = val('nj_billaddr') || clientAddrText;
         const billingEmail = billTo === 'introducer'
           ? (person?.email || firm.email || null)
           : (val('nj_endemail') || directClient?.email || null);
@@ -873,12 +937,12 @@
           introducer_contact_id: personId,
           bill_to: billTo,
           lead_source: source === 'direct' ? (val('nj_source') || null) : null,
-          end_client_name: val('nj_endname') || null,
+          end_client_name: endLabel,
           end_client_phone: val('nj_endphone') || null,
           end_client_email: splitEmails(val('nj_endemail')).join(', ') || null,
           billing_contact_name: billingName,
           billing_contact_email: billingEmail,
-          ...(billTo === 'end_client' && val('nj_billaddr') ? { billing_address: val('nj_billaddr') } : {}),
+          ...(billTo === 'end_client' && billAddr ? { billing_address: billAddr } : {}),
           survey_date: isAmend ? null : (val('nj_date') || null),
           requested_survey_date: isAmend ? null : (val('nj_reqdate') || null),
           not_before: isAmend ? null : (val('nj_notbefore') || null),
@@ -889,6 +953,8 @@
           ...(isAmend && minutes > 0 ? { time_minutes: minutes, report_drafted: true, report_drafted_at: new Date().toISOString() } : {}),
           ...(isDecay ? { decay_tree_count: Math.max(1, parseInt(val('nj_decayTrees'), 10) || 1), decay_option: val('nj_decayOpt') } : {}),
           internal_notes: val('nj_notes') || null,
+          // Made in the office, so never flagged as new from outside.
+          office_seen_at: new Date().toISOString(),
         };
         const instructed = val('nj_instructed');
         if (instructed && instructed !== new Date().toLocaleDateString('en-CA')) {

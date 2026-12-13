@@ -140,6 +140,18 @@ async function init() {
             </div>
             ${saveFoot('Save')}
           </div>
+
+          <div class="card set-card" data-save="saveQuoteWording">
+            <div class="card-title">Quote wording</div>
+            <div class="field-hint">Your standard text for each survey type. Customers see it under the prices on a quote link, and in the quote email. Leave it blank for none. Blank lines start a new paragraph.</div>
+            <div class="set-sub"><label for="qwType">Survey type</label></div>
+            <select id="qwType" class="pricing-input" style="max-width:420px;margin-bottom:12px;" onchange="showQuoteWording()">
+              ${QUOTE_WORDING_TYPES.map(t => `<option value="${t}">${escapeHtml(getSurveyLabel(t))}</option>`).join('')}
+            </select>
+            <textarea id="qwText" class="pricing-input" rows="16" maxlength="12000" style="width:100%;font-family:inherit;line-height:1.5;"
+              placeholder="e.g. This is your quote for a Stage 2 tree survey and report..." oninput="keepQuoteWording()"></textarea>
+            ${saveFoot('Save wording')}
+          </div>
         </section>
 
         <!-- ===== Turnaround ===== -->
@@ -241,6 +253,7 @@ async function init() {
     .forEach(id => document.getElementById(id).addEventListener('input', updateDecayExample));
 
   await loadSettings();
+  await loadQuoteWording();
   await loadSurveyTypes();
   await loadSurcharges();
   await loadRequestOptions();
@@ -253,7 +266,7 @@ async function init() {
 // ---- Page structure: sections, fields, unsaved changes ----
 
 const SECTIONS = [
-  { id: 'prices',     title: 'Quote prices',     desc: 'Hourly rate, survey hours, decay, quote links', intro: 'What customers are quoted on the website form, in New job and on quote links.' },
+  { id: 'prices',     title: 'Quote prices',     desc: 'Hourly rate, survey hours, decay, quote links, quote wording', intro: 'What customers are quoted on the website form, in New job and on quote links, and the wording that goes with a quote.' },
   { id: 'turnaround', title: 'Turnaround',       desc: 'Urgency options and fees',                      intro: 'The turnaround options customers can choose, what each adds to the price, and which are open right now.' },
   { id: 'travel',     title: 'Travel areas',     desc: 'Travel cost by postcode area',                  intro: 'Travel added to quotes for each postcode area. Customers never see it as a separate line.' },
   { id: 'surveyors',  title: 'Surveyors & jobs', desc: 'First pick, not before, urgency share',          intro: 'Rules for which surveyors see a job in the app and when, and their share of urgency fees.' },
@@ -413,6 +426,38 @@ async function saveRate() {
   const thacRate = parseFloat(document.getElementById('thacRate').value);
   if (!thacRate || thacRate <= 0) { showToast('Please enter a valid positive rate', 'error'); return false; }
   return savePricingSettings({ thac_hourly_rate: thacRate }, 'Hourly rate saved');
+}
+
+// ---- Quote wording (pricing_settings.quote_wording; Trevor, 11 Dec 2026) ----
+// One text per survey type, held here while switching types until Save.
+const QUOTE_WORDING_TYPES = ['planning_stage1', 'planning_stage2', 'health_safety', 'insurer_mortgage', 'subsidence', 'nhbc', 'site_visit', 'decay_detection'];
+let quoteWording = {};
+
+async function loadQuoteWording() {
+  try {
+    const rows = await dbGet('pricing_settings', { select: 'quote_wording', limit: 1 });
+    quoteWording = { ...(rows?.[0]?.quote_wording || {}) };
+  } catch (e) {
+    showToast('Error loading quote wording: ' + e.message, 'error');
+  }
+  showQuoteWording();
+}
+
+function showQuoteWording() {
+  document.getElementById('qwText').value = quoteWording[document.getElementById('qwType').value] || '';
+}
+
+function keepQuoteWording() {
+  quoteWording[document.getElementById('qwType').value] = document.getElementById('qwText').value;
+}
+
+async function saveQuoteWording() {
+  keepQuoteWording();
+  const clean = {};
+  for (const [k, v] of Object.entries(quoteWording)) if (String(v || '').trim()) clean[k] = String(v).trim();
+  const ok = await savePricingSettings({ quote_wording: clean }, 'Quote wording saved');
+  if (ok) quoteWording = clean;
+  return ok;
 }
 
 async function saveQuoteLinks() {

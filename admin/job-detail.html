@@ -323,6 +323,14 @@ async function loadJob() {
     }
     job = data[0];
     document.getElementById('pageTitle').textContent = job.reference || 'Job Detail';
+    // First time the office opens a job from outside: it stops showing as
+    // "New · from website" on the dashboard and Jobs list.
+    if (job.office_seen_at === null) {
+      const seen = new Date().toISOString();
+      dbUpdate('jobs', `id=eq.${jobId}`, { office_seen_at: seen })
+        .then(() => { job.office_seen_at = seen; })
+        .catch(e => console.warn('Could not mark job as seen:', e));
+    }
     introducers = await loadIntroducers();
     quotePricing = await loadQuotePricing().catch(() => null);
     if (job.introducer_contact_id) {
@@ -2675,6 +2683,7 @@ async function createStage2Job() {
 
     const stage2Reference = job.reference ? `${job.reference}-1` : null;
     const stage2Data = await dbInsert('jobs', {
+      office_seen_at: new Date().toISOString(),
       reference: stage2Reference,
       parent_job_id: jobId,
       survey_type: surveyType,

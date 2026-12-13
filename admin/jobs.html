@@ -72,7 +72,7 @@ async function init() {
 async function loadJobs() {
   try {
     const jobsData = await dbGet('jobs', {
-      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before',
+      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,office_seen_at,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before',
       'order': 'created_at.desc',
       'limit': 1000
     });
@@ -107,7 +107,7 @@ async function loadJobs() {
 async function loadPendingLinks() {
   try {
     const rows = await dbGet('quote_links', {
-      'select': 'id,created_at,survey_type,tree_count_band,decay_tree_count,decay_option,site_postcode,customer_name,customer_email,customer_company,prices,expires_at,sent_at,sent_to,opened_at',
+      'select': 'id,created_at,survey_type,tree_count_band,decay_tree_count,decay_option,site_postcode,site_address,customer_name,customer_email,customer_company,prices,expires_at,sent_at,sent_to,opened_at',
       'submitted_at': 'is.null',
       'cancelled_at': 'is.null',
       'expires_at': `gt.${new Date().toISOString()}`,
@@ -233,8 +233,8 @@ function renderTable() {
     if (j._link) return linkRow(j);
     const infoStatus = j.extended_info_received ? `<span class="badge badge-accepted">${icon('checkCircle')}Received</span>` : `<span class="badge badge-low">${icon('clock')}Pending</span>`;
     return `
-    <tr onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
-      <td><div class="ref">${j.reference || j.id.slice(0,8).toUpperCase()}</div></td>
+    <tr class="${isUnseenJob(j) ? 'job-new' : ''}" onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
+      <td><div class="ref">${j.reference || j.id.slice(0,8).toUpperCase()}</div>${newJobTag(j)}</td>
       <td>${jobName(j) ? escapeHtml(jobName(j)) : '<span class="muted">—</span>'}</td>
       <td class="addr-cell" title="${escapeHtml(siteAddress(j))}">${siteAddress(j) ? escapeHtml(siteAddress(j)) : '<span class="muted">—</span>'}</td>
       <td>${j.introducer_client_id ? escapeHtml(introducerLabel(introducerById[j.introducer_client_id])) : '<span class="muted">Direct</span>'}</td>
@@ -289,7 +289,7 @@ function linkRow(j) {
     <tr onclick="window.location.href='quotes.html'" style="cursor:pointer" title="Quote link: open Quote Links to copy, resend or cancel it">
       <td><div class="ref" style="display:inline-flex;align-items:center;gap:5px;">${icon('link', 13)}Quote link</div></td>
       <td>${name ? escapeHtml(name) : '<span class="muted">—</span>'}${company ? `<div class="muted" style="font-size:12px;">${escapeHtml(company)}</div>` : ''}</td>
-      <td><span class="muted">${escapeHtml(l.site_postcode || '—')}</span></td>
+      <td>${l.site_address ? escapeHtml(l.site_address) : `<span class="muted">${escapeHtml(l.site_postcode || '—')}</span>`}</td>
       <td><span class="muted">—</span></td>
       <td>${formatDate(l.created_at)}</td>
       <td>${getSurveyLabel(l.survey_type)}${what ? `<div class="muted" style="font-size:12px;">${escapeHtml(what)}</div>` : ''}</td>

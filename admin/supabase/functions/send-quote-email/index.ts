@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DEADLINE_LABELS, DECAY_LABELS } from '../_shared/email-templates.ts'
+import { sendEmail, emailWrapper, detailBlock, detailRow, quoteWordingHtml, SURVEY_LABELS, DEADLINE_LABELS, DECAY_LABELS } from '../_shared/email-templates.ts'
 
 serve(async (req) => {
   // Handle CORS preflight
@@ -35,6 +35,8 @@ serve(async (req) => {
   const acceptLink = `https://aut-ai.github.io/thac-enquiry-form/accept-quote.html?id=${enquiry_id}`
   const declineLink = `https://aut-ai.github.io/thac-enquiry-form/accept-quote.html?id=${enquiry_id}&action=decline`
   const price = '£' + Number(quoted_price).toLocaleString() + ' + VAT'
+  // Trevor's standard wording for this survey type (Settings > Quote wording)
+  const wording = await quoteWordingHtml(survey_type)
 
   const emailHtml = emailWrapper(`
     <h2>Your Tree Survey Quote</h2>
@@ -61,6 +63,8 @@ serve(async (req) => {
         Decline
       </a>
     </div>
+
+    ${wording}
 
     <p style="color: #6b756f; font-size: 13px; margin-top: 22px;">
       This quote is valid for 30 days from today. Payment is due 30 days from invoice date.<br/>

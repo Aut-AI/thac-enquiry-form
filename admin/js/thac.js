@@ -183,6 +183,17 @@ const SURVEY_TYPE_LABELS = {
   decay_detection:  'Decay Detection (Resistograph)',
 };
 
+// Jobs from outside that nobody in the office has opened yet (Trevor,
+// 11 Dec 2026): website, quote-link and report-request jobs start with
+// office_seen_at null; the CRM's own New job sets it. Opening the job page
+// clears it. Undefined (column not selected) never flags.
+function isUnseenJob(j) {
+  return !!j && j.office_seen_at === null;
+}
+function newJobTag(j) {
+  return isUnseenJob(j) ? '<div><span class="new-job-tag" title="Came in from the website, a quote link or a report request, and hasn\'t been opened yet">New · from website</span></div>' : '';
+}
+
 function getSurveyLabel(type) {
   return SURVEY_TYPE_LABELS[type] || type || '—';
 }
@@ -823,7 +834,7 @@ async function loadIntroducers() {
   let rows;
   try {
     rows = await dbGet('clients', {
-      'select': 'id,client_type,full_name,company_name,email,phone,default_fee,default_bill_to,parent_client_id,is_archived,po_number,invoice_email',
+      'select': 'id,client_type,full_name,company_name,email,other_emails,phone,default_fee,default_bill_to,parent_client_id,is_archived,po_number,invoice_email,address_line_1,address_line_2,address_city,address_postcode',
       'is_archived': 'not.is.true',
       'parent_client_id': 'is.null',
       'limit': '5000',

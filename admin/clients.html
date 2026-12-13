@@ -17,6 +17,7 @@
 requireAuth();
 
 let allClients = [];
+let clientById = {};             // id -> client, to name a person's firm
 let activeFilter = 'all';
 let showArchived = false;
 let searchQuery = '';
@@ -75,6 +76,7 @@ async function loadClients() {
       'limit': 1000
     });
     allClients = data || [];
+    clientById = Object.fromEntries(allClients.map(c => [c.id, c]));
 
     // Introducers sit on jobs, so derive each client's introducer(s) from their jobs
     const [jobs, introducers] = await Promise.all([
@@ -99,8 +101,12 @@ async function loadClients() {
   }
 }
 
+// "UPP (Motti)": the firm and the person, so two people at one firm no
+// longer both show as just "UPP" (Trevor, 10 Dec 2026).
 function getClientName(c) {
-  return c.company_name || c.full_name || '—';
+  return c.company_name && c.full_name && !sameName(c.company_name, c.full_name)
+    ? `${c.company_name} (${c.full_name})`
+    : (c.company_name || c.full_name || '—');
 }
 
 // Introducer text for a client row: who introduced them, or (for an introducer) how many jobs they sent
@@ -159,8 +165,10 @@ function renderTable() {
   const rows = filtered.map(c => `
     <tr onclick="window.location.href='client-detail.html?id=${c.id}'" style="cursor:pointer">
       <td>
-        <div style="font-weight:500">${getClientName(c)}</div>
-        <div class="muted">${c.client_type || ''}</div>
+        <div style="font-weight:500">${escapeHtml(getClientName(c))}</div>
+        <div class="muted">${c.parent_client_id && clientById[c.parent_client_id]
+          ? 'Person at ' + escapeHtml(getClientName(clientById[c.parent_client_id]))
+          : (c.client_type || '')}</div>
       </td>
       <td>${c.email ? `<a href="mailto:${c.email}" onclick="event.stopPropagation()">${c.email}</a>` : '—'}</td>
       <td>${c.phone ? `<a href="tel:${c.phone}" onclick="event.stopPropagation()">${c.phone}</a>` : '—'}</td>

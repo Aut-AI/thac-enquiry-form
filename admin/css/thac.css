@@ -1016,6 +1016,17 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .data-table.urgency-tinted tr.urgency-complete td { background: var(--complete-bg); }
 .data-table.urgency-tinted tbody tr:hover td      { filter: brightness(0.96); }
 
+/* A job that came in from outside (website, quote link, report request) and
+   nobody in the office has opened yet (jobs.office_seen_at null; Trevor,
+   11 Dec 2026). Clears the first time the job page is opened. */
+.data-table tr.job-new td                 { background: #fcd9d9 !important; }
+.data-table tr.job-new td:first-child     { box-shadow: inset 5px 0 0 var(--red); }
+.new-job-tag {
+  display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 999px;
+  background: var(--red); color: #fff; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .02em; text-transform: uppercase; white-space: nowrap;
+}
+
 /* ============================================================
    HELP: top-bar button, guide pop-up, status hover helper
    ============================================================ */

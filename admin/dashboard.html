@@ -268,7 +268,7 @@ function slaCountdown(dateStr) {
 async function loadUrgencyDashboard() {
   try {
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,survey_date_confirmed,agreed_amount,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before',
+      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,survey_date_confirmed,agreed_amount,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before,office_seen_at',
       'is_archived': 'not.eq.true',
       'order': 'created_at.desc',
       'limit': 500
@@ -364,10 +364,10 @@ function renderUrgencyTable() {
     });
 
     const rows = jobs.map(j => `
-      <tr class="${jobUrgencyRowClass(j.urgency_state)}"
+      <tr class="${jobUrgencyRowClass(j.urgency_state)}${isUnseenJob(j) ? ' job-new' : ''}"
           onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
         <td>
-          <div class="ref">${j.reference || '—'}</div>
+          <div class="ref">${j.reference || '—'}</div>${newJobTag(j)}
         </td>
         <td>${getSurveyLabel(j.survey_type || j.job_type)}</td>
         <td>${j.introducer_client_id ? escapeHtml(introducerLabel(introducerById[j.introducer_client_id])) : '<span class="muted">Direct</span>'}</td>

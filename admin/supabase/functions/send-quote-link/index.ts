@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sendEmail, emailWrapper, detailBlock, detailRow, SURVEY_LABELS, DECAY_LABELS } from "../_shared/email-templates.ts";
+import { sendEmail, emailWrapper, detailBlock, detailRow, quoteWordingHtml, SURVEY_LABELS, DECAY_LABELS } from "../_shared/email-templates.ts";
 
 // Emails a customer their quote link (Trevor, 28 Nov 2026: "send a link to
 // the quote form with the price worked out"). Called from admin/quotes.html
@@ -62,6 +62,10 @@ serve(async (req) => {
     ? `${q.decay_tree_count || 1} tree${q.decay_tree_count == 1 ? "" : "s"} · ${DECAY_LABELS[q.decay_option] || DECAY_LABELS.testing}`
     : q.tree_count_band ? `${q.tree_count_band} trees` : "";
 
+  // Trevor's standard wording for this survey type (Settings > Quote wording)
+  const wording = await quoteWordingHtml(q.survey_type);
+  const where = [q.site_address, q.site_postcode].filter(Boolean).join(", ");
+
   const html = emailWrapper(`
     <h2>Your Tree Survey Quote</h2>
     <p>Dear ${esc(q.customer_name || "there")},</p>
@@ -70,12 +74,14 @@ serve(async (req) => {
     ${detailBlock([
       detailRow("Survey", esc(SURVEY_LABELS[q.survey_type] || q.survey_type)),
       what ? detailRow(q.survey_type === "decay_detection" ? "Trees to test" : "Trees", esc(what)) : "",
+      q.site_address ? detailRow("Site address", esc(q.site_address)) : "",
       detailRow("Site postcode", esc(q.site_postcode)),
       base != null ? detailRow("Price", `<span style="color:#1a3a2a; font-size:16px; font-weight:700;">${gbp(base + std)} + VAT</span><br><span style="font-size:12px;color:#6b756f;">Standard turnaround. Faster options are shown on the form.</span>`) : "",
     ].join(""))}
     <div style="margin: 24px 0 8px;">
       <a href="${link}" style="display:inline-block; background:#1a3a2a; color:#ffffff !important; padding:13px 28px; text-decoration:none; border-radius:8px; font-weight:600; font-size:14.5px;">View and accept your quote</a>
     </div>
+    ${wording}
     <p style="color:#6b756f; font-size:13px; margin-top:22px;">
       These prices are held until ${until}. Payment is due 30 days from invoice date.<br/>
       If you have any questions, just reply to this email.
@@ -84,7 +90,7 @@ serve(async (req) => {
   `);
 
   try {
-    await sendEmail(to, `Your Tree Survey Quote | ${q.site_postcode}`, html);
+    await sendEmail(to, `Your Tree Survey Quote | ${where}`, html);
   } catch (e) {
     console.error("send-quote-link email failed", e);
     return json({ error: "The email could not be sent" }, 502);
