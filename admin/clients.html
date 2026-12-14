@@ -135,6 +135,9 @@ function renderTable() {
     const q = searchQuery.toLowerCase();
     filtered = filtered.filter(c =>
       getClientName(c).toLowerCase().includes(q) ||
+      // A person at a firm is found by the firm's name too (Motti at UPP
+      // didn't show when Trevor searched "UPP", 10 Dec 2026).
+      (c.parent_client_id && clientById[c.parent_client_id] ? getClientName(clientById[c.parent_client_id]).toLowerCase().includes(q) : false) ||
       (c.email || '').toLowerCase().includes(q) ||
       (c.phone || '').includes(q) ||
       introducerText(c).toLowerCase().includes(q)
