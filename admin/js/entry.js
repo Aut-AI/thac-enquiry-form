@@ -498,6 +498,10 @@
             <select class="form-control" id="nj_decayOpt">${DECAY_OPTIONS.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('')}</select></div>
         </div>
         <div class="full ent-grid" id="nj_amendBox" hidden style="grid-template-columns:1fr 2fr;">
+          <div class="form-group"><label>Needed by</label>
+            <input class="form-control" id="nj_needby" type="date">
+            <div class="ent-hint">The deadline the client gave. Sets where it sits on the dashboard.</div></div>
+          <div></div>
           <div class="form-group"><label>Time spent (minutes)</label>
             <input class="form-control" id="nj_minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 30"></div>
           <div class="ent-hint" style="align-self:center;">An amendment is office work: it never goes on the map and skips the survey stages. Charged at £${AMENDMENT_RATE_PER_MIN} a minute, minimum £${AMENDMENT_MIN_FEE}; the fee fills itself in. Leave the time blank if the work isn't done yet.</div>
@@ -926,7 +930,8 @@
           deadline_tier: deadline,
           plans_outstanding: !isAmend && startAs === 'plans',
           // The SLA clock starts as soon as the job is on the map, plans or not (Trevor, 16 Nov).
-          sla_deadline: !days || isAmend ? null : addWorkingDays(new Date(), days),
+          // Amendment: the date the client needs it by (Trevor, 14 Dec 2026).
+          sla_deadline: isAmend ? (val('nj_needby') || null) : (!days ? null : addWorkingDays(new Date(), days)),
           urgency_surcharge: urg,
           quoted_amount: base === '' ? null : Number(base),
           agreed_amount: base === '' ? null : Number(base) + urg,
