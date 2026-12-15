@@ -1241,7 +1241,7 @@ function openEditDetails() {
       ${f('report_to', 'Report addressed to', job.report_addressee_name)}
       ${f('po', 'PO number (if the client gave one)', job.po_number)}
       <div class="kv-group" style="margin:10px 0 4px;">Dates</div>
-      <div class="form-group"><label>Deadline (needed by)</label><input type="date" class="form-control" id="ej_sla" value="${ejv((job.sla_deadline || '').slice(0, 10))}"><div class="hint">Sets where the job sits on the dashboard. Use it for a date the client gave, e.g. an amendment needed in 3 days. Changing the urgency resets it.</div></div>
+      <div class="form-group"><label>Deadline (needed by)</label><input type="date" class="form-control" id="ej_sla" value="${ejv((job.sla_deadline || '').slice(0, 10))}"><div class="hint">Sets where the job sits on the dashboard. Use it for a date the client gave (an amendment needed in 3 days), or to move the deadline when a survey is postponed. The urgency and its fee stay as they are; changing the urgency resets this date.</div></div>
       <div class="two">
         <div class="form-group"><label>Requested survey date</label><input type="date" class="form-control" id="ej_reqdate" value="${ejv(job.requested_survey_date)}"><div class="hint">The date the client asked for, if any.</div></div>
         <div class="form-group"><label>Not before</label><input type="date" class="form-control" id="ej_notbefore" value="${ejv(job.not_before)}"><div class="hint">Surveyors only see the job ${quotePricing?.notBeforeRevealDays ?? 14} days before this date.</div></div>
