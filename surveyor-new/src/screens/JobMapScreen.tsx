@@ -7,7 +7,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { supabase } from '../lib/supabase';
 import { loadPayContext, payFor } from '../lib/pay';
 import { fetchServiceOutcodes, extractOutcode } from '../lib/outcode';
-import { clusterJobs, sameSpot, MapRegion, MapSize } from '../lib/cluster';
+import { clusterJobs, sameSpot, zoomTarget, MapRegion, MapSize } from '../lib/cluster';
 import { Job, RootStackParamList } from '../types';
 
 const URGENCY_COLORS: Record<string, string> = {
@@ -160,14 +160,13 @@ export default function JobMapScreen() {
 
   function openCluster(members: Job[]) {
     const pts = members.map(j => ({ latitude: j.site_lat!, longitude: j.site_lng! }));
-    if (sameSpot(pts) || region.latitudeDelta < 0.002) {
+    if (sameSpot(pts) || !mapSize) {
       setGroup(members);
       return;
     }
-    mapRef.current?.fitToCoordinates(pts, {
-      edgePadding: { top: 120, right: 80, bottom: 120, left: 80 },
-      animated: true,
-    });
+    const { region: target, splits } = zoomTarget(members, mapSize, region);
+    if (!splits) { setGroup(members); return; }
+    mapRef.current?.animateToRegion(target, 400);
   }
 
   return (

@@ -82,3 +82,42 @@ export function sameSpot(points: LatLng[], metres = 30): boolean {
   };
   return points.every(p => toM(points[0], p) <= metres);
 }
+
+// Where to zoom when a bubble is tapped. fitToCoordinates put the pins right
+// at the padded screen edges (under the badges) and zoomed to street level,
+// so Nick (16 Dec 2026) often zoomed past both and saw neither. Instead:
+// centre on the bubble and zoom only far enough for the jobs to spread over
+// about a third of the screen, never closer than MIN_DELTA. `splits` is false
+// when they would still form one bubble there: show the pick list instead.
+export const MIN_DELTA = 0.004;   // about 450 m top to bottom
+
+export function zoomTarget<T extends Pinned>(
+  members: T[],
+  size: MapSize,
+  current: MapRegion | null,
+): { region: MapRegion; splits: boolean } {
+  const lats = members.map(m => m.site_lat!);
+  const lngs = members.map(m => m.site_lng!);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const latitude = (minLat + maxLat) / 2;
+  const longitude = (minLng + maxLng) / 2;
+  const aspect = size.width && size.height ? size.width / size.height : 0.5;
+  const cos = Math.max(Math.cos((latitude * Math.PI) / 180), 0.1);
+
+  // Spread over a third of the screen, whichever direction is wider.
+  let latitudeDelta = Math.max((maxLat - minLat) * 3, MIN_DELTA);
+  let longitudeDelta = (latitudeDelta * aspect) / cos;
+  if ((maxLng - minLng) * 3 > longitudeDelta) {
+    longitudeDelta = (maxLng - minLng) * 3;
+    latitudeDelta = (longitudeDelta * cos) / aspect;
+  }
+  // Never zoom out from where we are.
+  if (current && latitudeDelta > current.latitudeDelta) {
+    latitudeDelta = current.latitudeDelta;
+    longitudeDelta = current.longitudeDelta;
+  }
+  const region = { latitude, longitude, latitudeDelta, longitudeDelta };
+  // 80 px, not the bubble radius: native pins closer than that can still hide each other.
+  return { region, splits: clusterJobs(members, region, size, 80).length > 1 };
+}
