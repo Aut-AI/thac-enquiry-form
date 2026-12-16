@@ -349,7 +349,7 @@
         <li>Choose survey type, site postcode, deadline and agreed fee. Leave <b>Start as</b> on <i>On the map (Unallocated)</i> and create the job.
           <div class="expect">Expect: the job page opens as <b>Unallocated</b>, with urgency and SLA date worked out (working days, weekends skipped). It is a red pin on the map straight away. Trevor gets a "New job on map, database to create" email.</div></li>
         <li>For an amendment Trevor does himself, choose survey type <b>Amendment</b> and type the <b>Time spent (minutes)</b>.
-          <div class="expect">Expect: the tree, deadline, survey date, urgency and surveyor pay boxes disappear and the postcode becomes optional. The fee fills itself in at £1.67 a minute (minimum £25). The job is created as <b>Amendment · To Invoice</b> on the dashboard, with Database N/A. It never goes on the map and no email is sent. The minutes can be changed later under Financial › Edit.</div></li>
+          <div class="expect">Expect: the tree, deadline, survey date, urgency and surveyor pay boxes disappear and the postcode becomes optional. The fee fills itself in at £1.67 a minute (minimum £25). The job is created as <b>Amendment · To Invoice</b> on the dashboard, with Database N/A. It never goes on the map and no email is sent. The minutes can be changed later under Financial › Edit. Fill in <b>Needed by</b> (the client's deadline) and it becomes the job's SLA date, so it sorts in date order on the dashboard.</div></li>
       </ol>
     </div>
 
@@ -396,6 +396,8 @@
           <div class="expect">Expect: each saves on its own and shows at once. Trees also updates the linked enquiry. A confirmed survey date shows green "Confirmed", otherwise orange "Proposed". From app 1.0.11 the allocated surveyor can also set it in the app (Set survey date, then Confirmed or Not yet) until they tap Survey Done; it shows here on refresh.</div></li>
         <li>Change <b>Urgency</b> in the Status card and click Save status.
           <div class="expect">Expect: the SLA restarts from today at that tier's working days (Urgent 3, Elevated 5, Standard 10, Low 15).</div></li>
+        <li>On <b>Edit</b> job details, under Dates, set <b>Deadline (needed by)</b> to a date in January (e.g. a postponed survey, TH 6858) and save.
+          <div class="expect">Expect: the SLA date becomes that date and the job moves to its place on the dashboard. Urgency, its fee and the surveyor's bonus don't change. Changing urgency afterwards resets the date to today plus that tier's days.</div></li>
       </ol>
       <div class="callout open"><b>Note:</b> the <b>Stage</b> dropdown in the Status card sets the stage directly. It's for fixing mistakes. The normal moves happen through the buttons and the app, which also send the right emails.</div>
     </div>
@@ -469,7 +471,7 @@
         <li>Create, then <b>Copy link</b> or <b>Email it</b>.
           <div class="expect">Expect: the list shows Sent, then Opened when the customer opens it. Until the customer fills it in, it also shows in <b>Jobs › Pending</b> as "Quote link" with the price; clicking it opens Quote Links.</div></li>
         <li>Open the link as the customer.
-          <div class="expect">Expect: the form opens on the quote step with the banner "Survey at <i>site address, postcode</i>. These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name, email and site street are filled in. Under the prices is the standard wording for that survey type from <b>Settings › Quote prices › Quote wording</b> (one box per survey type; Stage 2 starts with Trevor's text of 11 Dec 2026). The quote link email and the quote email show the site address and the same wording.</div></li>
+          <div class="expect">Expect: the form opens on the quote step with the banner "Survey at <i>site address, postcode</i>. These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name and email are filled in. If the link has a site address, the form shows it as fixed text (like the postcode) and doesn't ask for the street or town; without one it asks as before (Trevor, 14 Dec 2026). Under the prices is the standard wording for that survey type from <b>Settings › Quote prices › Quote wording</b> (one box per survey type; Stage 2 starts with Trevor's text of 11 Dec 2026). The quote link email and the quote email show the site address and the same wording.</div></li>
         <li>Submit.
           <div class="expect">Expect: the price is worked out again by the server from the link, the link shows Submitted with the job reference, and the normal quote email goes out. Opening the link again says it has already been accepted. A cancelled link says "no longer active"; an expired one gives the date it expired.</div></li>
       </ol>
@@ -616,6 +618,6 @@
       </div>
     </div>
 
-    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column. Updated 2026-12-13: New · from website tag, quote wording and site address on quote links, New job client before site, app map bubbles.</footer>
+    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column. Updated 2026-12-13: New · from website tag, quote wording and site address on quote links, New job client before site, app map bubbles. Updated 2026-12-16: Deadline (needed by) on Edit details, amendments' Needed by date, the site address not asked again on quote links.</footer>
   </main>
 </div>
