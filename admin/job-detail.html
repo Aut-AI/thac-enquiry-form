@@ -325,6 +325,8 @@ async function loadJob() {
     document.getElementById('pageTitle').textContent = job.reference || 'Job Detail';
     // First time the office opens a job from outside: it stops showing as
     // "New · from website" on the dashboard and Jobs list.
+    // Trevor's own services, for Edit details' type list (15 Dec 2026).
+    loadCustomServices().then(list => { jobServices = list; });
     if (job.office_seen_at === null) {
       const seen = new Date().toISOString();
       dbUpdate('jobs', `id=eq.${jobId}`, { office_seen_at: seen })
@@ -1205,11 +1207,12 @@ async function wlCopyAll() {
 // ============================================================
 function ejv(v) { return escapeHtml(v == null ? '' : String(v)).replace(/"/g, '&quot;'); }
 
+let jobServices = [];
 function openEditDetails() {
   const e = enquiry || null;
   const f = (id, label, val, extra = '') =>
     `<div class="form-group"><label>${label}</label><input type="text" class="form-control" id="ej_${id}" value="${ejv(val)}" ${extra}></div>`;
-  const types = Object.entries(SURVEY_TYPE_LABELS);
+  const types = Object.entries(SURVEY_TYPE_LABELS).concat(jobServices.map(sv => [sv.label, sv.label]));
   const curType = (e?.survey_type || job.survey_type || job.job_type || '');
   const typeOpts = (types.some(([k]) => k === curType) || !curType ? '' : `<option value="${ejv(curType)}" selected>${escapeHtml(getSurveyLabel(curType))}</option>`) +
     types.map(([k, l]) => `<option value="${k}" ${k === curType ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
@@ -1948,7 +1951,17 @@ function renderFinishActions() {
     || (isAmendmentJob(job) && d !== 'archived');
   if (!canFinish) return '';
   const partInvoiced = !!job.invoice1_date;
-  return `
+  // Part-complete jobs are off the dashboard; this brings one back with a
+  // deadline when the client returns (Trevor, 15 Dec 2026).
+  const backBox = d === 'awaiting_client' ? `
+    <div class="sub-h" style="margin-top:10px;">Client is back</div>
+    <div class="dim" style="font-size:12.5px;margin-bottom:6px;">Puts the job back on the dashboard as Data received, sorted by this date.</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+      <label for="cbDate" style="font-size:13px;">Needed by</label>
+      <input type="date" class="form-control" id="cbDate" style="width:auto;" value="${addWorkingDays(new Date(), 10)}">
+      <button class="btn btn-primary btn-sm" onclick="clientIsBack()">${icon('arrowRight', 14)}Client is back</button>
+    </div>` : '';
+  return `${backBox}
     <div class="sub-h" style="margin-top:10px;">Finish the job</div>
     <div class="actions">
       <button class="btn btn-primary w-100" style="justify-content:center;background:var(--green-dark);" onclick="openFinishModal('complete')">
@@ -1963,6 +1976,17 @@ function renderFinishActions() {
           ${icon('clock', 14)}Tree Data Sent, Not Invoiced
         </button>` : ''}
     </div>`;
+}
+
+async function clientIsBack() {
+  const sla_deadline = document.getElementById('cbDate')?.value || null;
+  if (!sla_deadline) { showToast('Pick the date it is needed by', 'error'); return; }
+  try {
+    await dbUpdate('jobs', `id=eq.${jobId}`, { dispatch_state: 'data_received', sla_deadline });
+    Object.assign(job, { dispatch_state: 'data_received', sla_deadline });
+    showToast('Back on the dashboard, needed by ' + formatDate(sla_deadline));
+    renderJob();
+  } catch (e) { showToast('Error: ' + e.message, 'error'); }
 }
 
 // ============================================================

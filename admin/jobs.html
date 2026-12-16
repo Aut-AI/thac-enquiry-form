@@ -31,6 +31,9 @@ let surveyorNameById = {};
 // Quote links sent but not filled in yet. They show in the Pending tab
 // alongside website quotes awaiting the customer (Trevor, 8 Dec 2026).
 let pendingLinks = [];
+// Pending tab: ticked rows to chase, keyed 'job:<id>' or 'link:<id>' (Trevor, 15 Dec 2026)
+const chasePick = new Set();
+const pickKey = j => (j._link ? 'link:' : 'job:') + j.id;
 // Soonest SLA deadline first (Trevor, 2 Dec 2026)
 let sort = { key: 'sla', dir: 'asc' };
 
@@ -72,7 +75,7 @@ async function init() {
 async function loadJobs() {
   try {
     const jobsData = await dbGet('jobs', {
-      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,office_seen_at,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before',
+      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,office_seen_at,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before,quote_chased_at',
       'order': 'created_at.desc',
       'limit': 1000
     });
@@ -107,7 +110,7 @@ async function loadJobs() {
 async function loadPendingLinks() {
   try {
     const rows = await dbGet('quote_links', {
-      'select': 'id,created_at,survey_type,tree_count_band,decay_tree_count,decay_option,site_postcode,site_address,customer_name,customer_email,customer_company,prices,expires_at,sent_at,sent_to,opened_at',
+      'select': 'id,created_at,survey_type,tree_count_band,decay_tree_count,decay_option,site_postcode,site_address,customer_name,customer_email,customer_company,prices,expires_at,sent_at,sent_to,opened_at,chased_at',
       'submitted_at': 'is.null',
       'cancelled_at': 'is.null',
       'expires_at': `gt.${new Date().toISOString()}`,
@@ -229,12 +232,16 @@ function renderTable() {
     value:       j => j.agreed_amount == null ? null : Number(j.agreed_amount),
   });
 
+  const picking = activeFilter === 'pending_approval';
+  const pickCell = j => picking
+    ? `<td class="pick-cell" onclick="event.stopPropagation()"><input type="checkbox" aria-label="Tick to chase" ${chasePick.has(pickKey(j)) ? 'checked' : ''} onchange="togglePick('${pickKey(j)}', this.checked)"></td>` : '';
+  pendingShown = picking ? filtered : [];
   const rows = filtered.map(j => {
-    if (j._link) return linkRow(j);
+    if (j._link) return linkRow(j, pickCell(j));
     const infoStatus = j.extended_info_received ? `<span class="badge badge-accepted">${icon('checkCircle')}Received</span>` : `<span class="badge badge-low">${icon('clock')}Pending</span>`;
     return `
     <tr class="${isUnseenJob(j) ? 'job-new' : ''}" onclick="window.location.href='job-detail.html?id=${j.id}'" style="cursor:pointer">
-      <td><div class="ref">${j.reference || j.id.slice(0,8).toUpperCase()}</div>${newJobTag(j)}</td>
+      ${pickCell(j)}<td><div class="ref">${j.reference || j.id.slice(0,8).toUpperCase()}</div>${newJobTag(j)}</td>
       <td>${jobName(j) ? escapeHtml(jobName(j)) : '<span class="muted">—</span>'}</td>
       <td class="addr-cell" title="${escapeHtml(siteAddress(j))}">${siteAddress(j) ? escapeHtml(siteAddress(j)) : '<span class="muted">—</span>'}</td>
       <td>${j.introducer_client_id ? escapeHtml(introducerLabel(introducerById[j.introducer_client_id])) : '<span class="muted">Direct</span>'}</td>
@@ -244,7 +251,7 @@ function renderTable() {
       <td>${j.survey_date ? formatDate(j.survey_date) : '<span class="muted">TBC</span>'}</td>
       <td>${j.sla_deadline ? formatDate(j.sla_deadline) : '<span class="muted">—</span>'}${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
       <td>${urgencyColorBadge(j.urgency_state)}</td>
-      <td>${dispatchBadge(j.dispatch_state, j)}</td>
+      <td>${dispatchBadge(j.dispatch_state, j)}${j.dispatch_state === 'pending_approval' ? chasedNote(j.quote_chased_at) : ''}</td>
       <td>${surveyorCell(j, surveyorNameById)}</td>
       <td onclick="event.stopPropagation()">${databaseSelect(j, 'setDatabase')}</td>
       <td class="tick-cell" onclick="event.stopPropagation()">${progressTick(j, 'report_drafted')}</td>
@@ -252,10 +259,12 @@ function renderTable() {
     </tr>`;
   }).join('');
 
-  document.getElementById('jobsTable').innerHTML = `
+  const allTicked = picking && filtered.length > 0 && filtered.every(j => chasePick.has(pickKey(j)));
+  document.getElementById('jobsTable').innerHTML = `${picking ? chaseBar() : ''}
     <table class="data-table compact">
       <thead>
         <tr>
+          ${picking ? `<th class="pick-cell"><input type="checkbox" aria-label="Tick all" title="Tick all" ${allTicked ? 'checked' : ''} onchange="pickAll(this.checked)"></th>` : ''}
           ${sortTh('Reference', 'ref', sort)}
           ${sortTh('Name', 'name', sort)}
           ${sortTh('Site address', 'address', sort)}
@@ -278,7 +287,7 @@ function renderTable() {
 }
 
 // A quote link in the Pending tab. Opens the Quote Links page.
-function linkRow(j) {
+function linkRow(j, pick = '') {
   const l = j._link;
   const what = l.survey_type === 'decay_detection'
     ? `${l.decay_tree_count || '?'} tree${l.decay_tree_count == 1 ? '' : 's'}`
@@ -287,7 +296,7 @@ function linkRow(j) {
   const company = l.customer_name && l.customer_company && !sameName(l.customer_name, l.customer_company) ? l.customer_company : '';
   return `
     <tr onclick="window.location.href='quotes.html'" style="cursor:pointer" title="Quote link: open Quote Links to copy, resend or cancel it">
-      <td><div class="ref" style="display:inline-flex;align-items:center;gap:5px;">${icon('link', 13)}Quote link</div></td>
+      ${pick}<td><div class="ref" style="display:inline-flex;align-items:center;gap:5px;">${icon('link', 13)}Quote link</div></td>
       <td>${name ? escapeHtml(name) : '<span class="muted">—</span>'}${company ? `<div class="muted" style="font-size:12px;">${escapeHtml(company)}</div>` : ''}</td>
       <td>${l.site_address ? escapeHtml(l.site_address) : `<span class="muted">${escapeHtml(l.site_postcode || '—')}</span>`}</td>
       <td><span class="muted">—</span></td>
@@ -297,12 +306,54 @@ function linkRow(j) {
       <td><span class="muted">—</span></td>
       <td><span class="muted">Customer picks</span></td>
       <td><span class="muted">—</span></td>
-      <td>${linkStageBadge(l)}</td>
+      <td>${linkStageBadge(l)}${chasedNote(l.chased_at)}</td>
       <td><span class="muted">—</span></td>
       <td><span class="muted">—</span></td>
       <td></td>
       <td>${j.agreed_amount != null ? '£' + Number(j.agreed_amount).toLocaleString() : '<span class="muted">Custom</span>'}</td>
     </tr>`;
+}
+
+// ---- Chase pending quotes (Trevor, 15 Dec 2026) ----
+let pendingShown = [];
+function chaseBar() {
+  const n = pendingShown.filter(j => chasePick.has(pickKey(j))).length;
+  return `<div class="chase-bar">
+    <button class="btn btn-primary btn-sm" onclick="chasePicked()" ${n ? '' : 'disabled'}>${icon('mail', 14)}Chase ${n ? n + ' ' : ''}selected</button>
+    <span>Tick quotes to send a "just checking you received our quote" email, with the quote and its Accept button.</span>
+  </div>`;
+}
+function togglePick(key, on) {
+  on ? chasePick.add(key) : chasePick.delete(key);
+  renderTable();
+}
+function pickAll(on) {
+  pendingShown.forEach(j => on ? chasePick.add(pickKey(j)) : chasePick.delete(pickKey(j)));
+  renderTable();
+}
+function chasePicked() {
+  const picked = pendingShown.filter(j => chasePick.has(pickKey(j)));
+  if (!picked.length) return;
+  const items = picked.map(j => ({ type: j._link ? 'link' : 'job', id: j.id }));
+  openChaseModal({
+    title: `Chase ${picked.length} quote${picked.length === 1 ? '' : 's'}`,
+    sub: `Each customer gets this message with their own quote details and an Accept button (or their quote link). It starts "Dear <i>first name</i>," and ends with your name.`,
+    message: `Just checking you received our quote for the tree survey OK, as we haven't heard back yet.\n\nIf you'd like to go ahead, press Accept Quote below. If you have any questions, just reply to this email.`,
+    sendLabel: `Send ${picked.length} email${picked.length === 1 ? '' : 's'}`,
+    body: message => ({ kind: 'quotes', items, message }),
+    onSent: out => {
+      const now = new Date().toISOString();
+      const failedIds = new Set((out.failed || []).map(f => f.id));
+      picked.forEach(j => {
+        if (failedIds.has(j.id)) return;
+        if (j._link) j._link.chased_at = now; else j.quote_chased_at = now;
+        chasePick.delete(pickKey(j));
+      });
+      if (out.failed?.length) showToast(`Sent ${out.sent}. Not sent: ${out.failed.map(f => f.error).join('; ')}`, 'error');
+      else showToast(`Chasing email sent to ${out.sent} customer${out.sent === 1 ? '' : 's'}`);
+      renderTable();
+    },
+  });
 }
 
 const STATUS_FILTERS = [

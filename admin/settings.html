@@ -154,6 +154,22 @@ async function init() {
           </div>
         </section>
 
+        <!-- ===== Services (Trevor, 15 Dec 2026) ===== -->
+        <section class="set-section" id="sec-services">
+          ${sectionHead('services')}
+          <div class="card set-card" data-save="saveServices">
+            <div class="card-title">Your services</div>
+            <div class="field-hint">Extra job types for New job and Edit job, like QuickBooks' products and services. Not on the website quote form; type the fee on the job. Untick <b>Site visit</b> for office work: the job never goes on the map, like an amendment. A service you stop using can be hidden; old jobs keep it.</div>
+            <div id="servicesTable" style="margin:12px 0;"><div class="muted">Loading...</div></div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="svcNew" class="pricing-input" maxlength="80" placeholder="New service, e.g. Remote tree survey" style="flex:1;min-width:220px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;"><input type="checkbox" id="svcNewVisit">Site visit</label>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addService()">${icon('plus', 14)}Add</button>
+            </div>
+            ${saveFoot('Save services')}
+          </div>
+        </section>
+
         <!-- ===== Turnaround ===== -->
         <section class="set-section" id="sec-turnaround">
           ${sectionHead('turnaround')}
@@ -254,6 +270,7 @@ async function init() {
 
   await loadSettings();
   await loadQuoteWording();
+  await loadServices();
   await loadSurveyTypes();
   await loadSurcharges();
   await loadRequestOptions();
@@ -267,6 +284,7 @@ async function init() {
 
 const SECTIONS = [
   { id: 'prices',     title: 'Quote prices',     desc: 'Hourly rate, survey hours, decay, quote links, quote wording', intro: 'What customers are quoted on the website form, in New job and on quote links, and the wording that goes with a quote.' },
+  { id: 'services',   title: 'Services',         desc: 'Your own job types',                            intro: 'Services you offer beyond the standard surveys, for the job type lists in New job and Edit job.' },
   { id: 'turnaround', title: 'Turnaround',       desc: 'Urgency options and fees',                      intro: 'The turnaround options customers can choose, what each adds to the price, and which are open right now.' },
   { id: 'travel',     title: 'Travel areas',     desc: 'Travel cost by postcode area',                  intro: 'Travel added to quotes for each postcode area. Customers never see it as a separate line.' },
   { id: 'surveyors',  title: 'Surveyors & jobs', desc: 'First pick, not before, urgency share',          intro: 'Rules for which surveyors see a job in the app and when, and their share of urgency fees.' },
@@ -458,6 +476,57 @@ async function saveQuoteWording() {
   const ok = await savePricingSettings({ quote_wording: clean }, 'Quote wording saved');
   if (ok) quoteWording = clean;
   return ok;
+}
+
+// ---- Your services (custom_services; Trevor, 15 Dec 2026) ----
+let servicesData = [];   // rows from the table, plus new ones (no id) until saved
+
+async function loadServices() {
+  servicesData = (await loadCustomServices({ all: true })).map(sv => ({ ...sv }));
+  renderServices();
+}
+
+function renderServices() {
+  const el = document.getElementById('servicesTable');
+  if (!servicesData.length) { el.innerHTML = '<div class="muted">No services yet. Add one below.</div>'; return; }
+  el.innerHTML = `<table class="data-table compact"><thead><tr><th>Service</th><th>Site visit</th><th>Show in lists</th></tr></thead><tbody>
+    ${servicesData.map((sv, i) => `<tr>
+      <td>${escapeHtml(sv.label)}${sv.id ? '' : ' <span class="muted" style="font-size:12px;">(new, not saved yet)</span>'}</td>
+      <td><input type="checkbox" aria-label="Site visit" ${sv.site_visit ? 'checked' : ''} onchange="servicesData[${i}].site_visit = this.checked"></td>
+      <td><input type="checkbox" aria-label="Show in lists" ${sv.active ? 'checked' : ''} onchange="servicesData[${i}].active = this.checked"></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+function addService() {
+  const inp = document.getElementById('svcNew');
+  const label = inp.value.trim().replace(/\s+/g, ' ');
+  if (label.length < 2) { showToast('Type the name of the service', 'error'); return; }
+  const taken = servicesData.some(sv => sv.label.toLowerCase() === label.toLowerCase())
+    || Object.entries(SURVEY_TYPE_LABELS).some(([k, l]) => k.toLowerCase() === label.toLowerCase() || l.toLowerCase() === label.toLowerCase());
+  if (taken) { showToast(`"${label}" is already in the list`, 'error'); return; }
+  servicesData.push({ id: null, label, site_visit: document.getElementById('svcNewVisit').checked, active: true });
+  inp.value = ''; document.getElementById('svcNewVisit').checked = false;
+  renderServices();
+  setDirty(inp.closest('.set-card'), true);
+}
+
+async function saveServices() {
+  try {
+    for (const sv of servicesData) {
+      if (!sv.id) {
+        const r = await dbInsert('custom_services', { label: sv.label, site_visit: sv.site_visit, active: sv.active });
+        sv.id = r?.[0]?.id || sv.id;
+      } else {
+        await dbUpdate('custom_services', `id=eq.${sv.id}`, { site_visit: sv.site_visit, active: sv.active });
+      }
+    }
+    showToast('Services saved');
+    renderServices();
+    return true;
+  } catch (e) {
+    showToast('Error saving: ' + e.message, 'error');
+    return false;
+  }
 }
 
 async function saveQuoteLinks() {

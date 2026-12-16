@@ -1099,3 +1099,10 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .modal-title { font-size: 18px; font-weight: 700; color: var(--green-dark); margin-bottom: 6px; }
 .modal-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 24px; }
 .modal-footer { display: flex; gap: 10px; margin-top: 24px; }
+
+/* Chasing emails (Trevor, 15 Dec 2026) */
+.chased-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.chase-tba { background: none; border: 1px dashed #c2620c; color: #c2620c; border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.chase-tba:hover { background: #fdf1e6; }
+.chase-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font-size: 13px; color: var(--text-muted); }
+.data-table td.pick-cell, .data-table th.pick-cell { width: 34px; text-align: center; }

@@ -189,7 +189,7 @@ a:focus-visible, .stop:focus-visible { outline: 2px solid var(--brand-2); outlin
       <div class="stage-id"><span class="tag"><span class="dot d-pending"></span>Pending</span>
         <small>Off the map. A website quote not yet accepted, or a job you took off the map.</small></div>
       <div class="stage-body">
-        <div class="col"><h4>Typically</h4><p>The customer hasn't accepted the quote yet. Quote links you have sent but the customer hasn't filled in also show in the Pending tab. Amendment requests from clients wait here too, since they need no site visit.</p></div>
+        <div class="col"><h4>Typically</h4><p>The customer hasn't accepted the quote yet. Quote links you have sent but the customer hasn't filled in also show in the Pending tab. Amendment requests from clients wait here too, since they need no site visit. To nudge customers, tick them on Jobs › Pending and press <span class="btn">Chase selected</span>: each gets a reminder with their quote and Accept button.</p></div>
         <div class="col"><h4>Moves on when</h4><ul><li>The customer accepts the quote, or</li><li>you press <span class="btn">Put on Map</span> on the job page, or</li><li>for an amendment, <span class="btn">Book In as Office Work</span>.</li></ul></div>
         <div class="col"><h4>What happens</h4><p>The job goes on the map as Unallocated. An amendment never goes on the map: it goes straight to the office as <b>Amendment · To Invoice</b>, finished with Report &amp; Invoice Sent.</p></div>
       </div>
@@ -251,7 +251,7 @@ a:focus-visible, .stop:focus-visible { outline: 2px solid var(--brand-2); outlin
       <div class="stage-id"><span class="tag"><span class="dot d-orange"></span>Amendment · To Invoice</span>
         <small>Office work on a report: no map, no surveyor, no database. Shown on the dashboard until it is invoiced.</small></div>
       <div class="stage-body">
-        <div class="col"><h4>Gets here when</h4><ul><li>You add a <span class="btn">New job</span> with survey type <b>Amendment</b>, or</li><li>you press <span class="btn">Book In as Office Work</span> on a client's amendment request.</li></ul></div>
+        <div class="col"><h4>Gets here when</h4><ul><li>You add a <span class="btn">New job</span> with survey type <b>Amendment</b>, or one of your own services with no site visit (Settings › Services), or</li><li>you press <span class="btn">Book In as Office Work</span> on a client's amendment request.</li></ul></div>
         <div class="col"><h4>Time and fee</h4><p>Type the minutes worked and the fee fills itself in at £1.67 a minute (minimum £25). Change the minutes later under Financial, Edit. Leave the time blank if the work isn't done yet. Put the client's deadline in <b>Needed by</b> so it sits in date order on the dashboard.</p></div>
         <div class="col"><h4>Finish</h4><p>Raise the invoice, then <span class="btn">Report &amp; Invoice Sent</span>. <b>Job complete</b>.</p></div>
       </div>
@@ -261,8 +261,8 @@ a:focus-visible, .stop:focus-visible { outline: 2px solid var(--brand-2); outlin
       <div class="stage-id"><span class="tag"><span class="dot d-waiting"></span>Awaiting client</span>
         <small>Tree data sent. Waiting on more information from the client, for example their plans. Shown as <b>part invoiced</b> or <b>not invoiced</b>.</small></div>
       <div class="stage-body">
-        <div class="col"><h4>Where it lives</h4><p>Off the map, but still in the jobs list (the <b>Awaiting Client</b> tab) and on the dashboard. Its SLA is paused.</p></div>
-        <div class="col"><h4>Moves on when</h4><p>The client comes back and you press <span class="btn">Report &amp; Invoice Sent</span>.</p></div>
+        <div class="col"><h4>Where it lives</h4><p>Off the map and off the dashboard table: it is in the dashboard's Awaiting client count and the jobs list's <b>Awaiting Client</b> tab. Its SLA is paused.</p></div>
+        <div class="col"><h4>Moves on when</h4><p>The client comes back. If there is more work to do, press <span class="btn">Client is back</span> with the date it is needed by: it returns to <b>Data received</b> on the dashboard. If not, press <span class="btn">Report &amp; Invoice Sent</span>.</p></div>
         <div class="col"><h4>What happens</h4><p>If it was part invoiced, the final invoice is the balance (it's filled in for you). The job is complete.</p></div>
       </div>
     </article>

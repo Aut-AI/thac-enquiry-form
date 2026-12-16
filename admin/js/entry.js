@@ -287,7 +287,10 @@
     await loadLeaflet();
     const has = start && start.lat != null && start.lng != null;
     const map = L.map(el, { scrollWheelZoom: false }).setView(has ? [start.lat, start.lng] : [51.2, -1.3], has ? 16 : 7);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    // Aerial view to place the pin on the trees themselves (Trevor, 15 Dec 2026).
+    const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri' });
+    L.control.layers({ Map: streets, Aerial: aerial }, null, { position: 'topright', collapsed: false }).addTo(map);
     let marker = null, cur = has ? { lat: Number(start.lat), lng: Number(start.lng) } : null;
     function place(lat, lng) {
       cur = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
@@ -396,12 +399,13 @@
   window.openNewJobModal = async function (opts = {}) {
     const o = openShell('New job', '', `<div class="loading" style="padding:30px"><div class="spinner"></div><br>Loading...</div>`);
 
-    let contacts = [], refs = [], tiers = [];
+    let contacts = [], refs = [], tiers = [], services = [];
     try {
-      [contacts, refs, tiers] = await Promise.all([
+      [contacts, refs, tiers, services] = await Promise.all([
         loadIntroducers(),
         dbGet('jobs', { select: 'reference', order: 'created_at.desc', limit: 2000 }),
         loadSurchargeTiers(),
+        loadCustomServices(),
       ]);
     } catch (e) {
       closeModal();
@@ -423,7 +427,12 @@
     let billTo = 'introducer';
     let pin = null;
 
-    const typeOpts = JOB_TYPES.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('');
+    // Trevor's own services (Settings > Services) after the built-in types.
+    // No-site-visit ones are office work, like an amendment.
+    const officeServices = new Set(services.filter(sv => !sv.site_visit).map(sv => sv.label));
+    const isOfficeType = t => t === 'amendment' || officeServices.has(t);
+    const typeOpts = JOB_TYPES.map(([k, l]) => `<option value="${k}">${escapeHtml(l)}</option>`).join('')
+      + (services.length ? `<optgroup label="Your services">${services.map(sv => `<option value="${escapeHtml(sv.label)}">${escapeHtml(sv.label)}${sv.site_visit ? '' : ' (no site visit)'}</option>`).join('')}</optgroup>` : '');
     const tierOpts = tiers.map(t => `<option value="${t.tier}" ${t.tier === '15days' ? 'selected' : ''}>${escapeHtml(t.label)}${t.surcharge ? ` (+£${t.surcharge})` : ''}</option>`).join('');
 
     o.querySelector('.ent-modal').innerHTML = `
@@ -502,9 +511,10 @@
             <input class="form-control" id="nj_needby" type="date">
             <div class="ent-hint">The deadline the client gave. Sets where it sits on the dashboard.</div></div>
           <div></div>
-          <div class="form-group"><label>Time spent (minutes)</label>
+          <div class="form-group" id="nj_minutesBox"><label>Time spent (minutes)</label>
             <input class="form-control" id="nj_minutes" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 30"></div>
-          <div class="ent-hint" style="align-self:center;">An amendment is office work: it never goes on the map and skips the survey stages. Charged at £${AMENDMENT_RATE_PER_MIN} a minute, minimum £${AMENDMENT_MIN_FEE}; the fee fills itself in. Leave the time blank if the work isn't done yet.</div>
+          <div class="ent-hint" id="nj_officeHint" hidden style="align-self:center;">No site visit: office work. It never goes on the map and skips the survey stages. Type the fee below.</div>
+          <div class="ent-hint" id="nj_amendHint" style="align-self:center;">An amendment is office work: it never goes on the map and skips the survey stages. Charged at £${AMENDMENT_RATE_PER_MIN} a minute, minimum £${AMENDMENT_MIN_FEE}; the fee fills itself in. Leave the time blank if the work isn't done yet.</div>
         </div>
         <div class="form-group"><label>Reference</label>
           <input class="form-control" id="nj_ref" value="${escapeHtml(nextReference([...usedRefs].map(r => r.toUpperCase())))}" autocomplete="off">
@@ -579,7 +589,7 @@
     async function decayFee() {
       const isDecay = val('nj_type') === 'decay_detection';
       $('nj_decayBox').hidden = !isDecay;
-      $('nj_treesBox').hidden = isDecay || val('nj_type') === 'amendment';
+      $('nj_treesBox').hidden = isDecay || isOfficeType(val('nj_type'));
       if (!isDecay || (val('nj_base') && !feeAuto)) return;
       try {
         const p = await loadQuotePricing();
@@ -598,15 +608,19 @@
     const refHint = $('nj_refHint').textContent;
     let wasAmend = false;
     function amendMode() {
-      const on = val('nj_type') === 'amendment';
+      const isAm = val('nj_type') === 'amendment';
+      const on = isOfficeType(val('nj_type'));   // amendment or a no-site-visit service
       // Leaving amendment: drop the fee it filled in, unless it was typed.
-      if (!on && wasAmend && feeAuto) { $('nj_base').value = ''; $('nj_feehint').textContent = ''; feeAuto = false; }
-      wasAmend = on;
+      if (!isAm && wasAmend && feeAuto) { $('nj_base').value = ''; $('nj_feehint').textContent = ''; feeAuto = false; }
+      wasAmend = isAm;
       $('nj_amendBox').hidden = !on;
+      $('nj_minutesBox').hidden = !isAm;
+      $('nj_amendHint').hidden = !isAm;
+      $('nj_officeHint').hidden = isAm;
       $('nj_treesBox').hidden = on || val('nj_type') === 'decay_detection';
       $('nj_pcReq').hidden = on;
       o.querySelectorAll('.nj-survey').forEach(el => { el.hidden = on; });
-      $('nj_refHint').textContent = on ? 'For an amendment, usually the original reference with B, C... after it, e.g. TH 5100 B.' : refHint;
+      $('nj_refHint').textContent = isAm ? 'For an amendment, usually the original reference with B, C... after it, e.g. TH 5100 B.' : refHint;
       if (on) { setUrgencyFee('nj_urg', 0); amendFee(); } else setUrgencyFromDeadline();
       total();
     }
@@ -852,11 +866,14 @@
       const survey_type = val('nj_type'), pc = val('nj_pc'), deadline = val('nj_deadline');
       const reference = val('nj_ref');
       if (source === 'introducer' && !firm) { showToast('Pick the introducer, or choose "The client directly"', 'error'); return; }
-      const isAmend = survey_type === 'amendment';
+      // isAmend: any office work (amendment or a no-site-visit service);
+      // amendment-only things (minutes, job_type) check isAmendment.
+      const isAmendment = survey_type === 'amendment';
+      const isAmend = isOfficeType(survey_type);
       if (!pc && !isAmend) { showToast('Enter the site postcode', 'error'); return; }
       if (!survey_type) { showToast('Choose a survey type', 'error'); return; }
-      const minutes = isAmend ? parseInt(val('nj_minutes'), 10) : NaN;
-      if (isAmend && val('nj_minutes') && !(minutes > 0)) { showToast('Enter the time spent in whole minutes', 'error'); return; }
+      const minutes = isAmendment ? parseInt(val('nj_minutes'), 10) : NaN;
+      if (isAmendment && val('nj_minutes') && !(minutes > 0)) { showToast('Enter the time spent in whole minutes', 'error'); return; }
       if (reference && usedRefs.has(reference.toLowerCase())) { showToast(`${reference} is already used by another job`, 'error'); return; }
       const bad = badEmail(val('nj_endemail'));
       if (bad) { showToast(`"${bad}" does not look like an email address`, 'error'); return; }
@@ -918,7 +935,7 @@
         const payload = {
           reference: reference || null,
           survey_type,
-          job_type: isAmend ? 'amendment' : 'new',
+          job_type: isAmendment ? 'amendment' : 'new',
           site_postcode: pc ? pc.toUpperCase() : null,
           site_street: val('nj_street') || null,
           site_city: city,
@@ -955,7 +972,7 @@
           ...(!isDecay && !isAmend && val('nj_trees') ? { tree_count_band: val('nj_trees') } : {}),
           // No database for an amendment; the time typed in means the work is done.
           ...(isAmend ? { axi_prepared: true, axi_prepared_at: new Date().toISOString(), database_plan: 'na' } : {}),
-          ...(isAmend && minutes > 0 ? { time_minutes: minutes, report_drafted: true, report_drafted_at: new Date().toISOString() } : {}),
+          ...(isAmendment && minutes > 0 ? { time_minutes: minutes, report_drafted: true, report_drafted_at: new Date().toISOString() } : {}),
           ...(isDecay ? { decay_tree_count: Math.max(1, parseInt(val('nj_decayTrees'), 10) || 1), decay_option: val('nj_decayOpt') } : {}),
           internal_notes: val('nj_notes') || null,
           // Made in the office, so never flagged as new from outside.

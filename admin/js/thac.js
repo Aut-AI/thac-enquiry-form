@@ -53,6 +53,8 @@ const ICON_PATHS = {
   stopwatch: '<circle cx="12" cy="13.5" r="8"/><line x1="12" y1="13.5" x2="12" y2="9.3"/><line x1="9.7" y1="2" x2="14.3" y2="2"/><line x1="12" y1="2" x2="12" y2="4.3"/>',
   flag: '<line x1="6" y1="3" x2="6" y2="21"/><path d="M6 4.5h12l-3.2 4.2 3.2 4.2H6Z"/>',
   arrowLeft: '<line x1="20" y1="12" x2="5" y2="12"/><polyline points="10.5 6.5 5 12 10.5 17.5"/>',
+  arrowRight: '<line x1="4" y1="12" x2="19" y2="12"/><polyline points="13.5 6.5 19 12 13.5 17.5"/>',
+  layers: '<polygon points="12 3 21 8 12 13 3 8 12 3"/><polyline points="3 13 12 18 21 13"/>',
   chevronUp: '<polyline points="5.5 15.5 12 9 18.5 15.5"/>',
   chevronDown: '<polyline points="5.5 8.5 12 15 18.5 8.5"/>',
   filter: '<path d="M4 5.5h16l-6.2 7.3v5.2l-3.6 1.8v-7Z"/>',
@@ -1131,4 +1133,80 @@ function setUrgencyFee(id, amount) {
   const hit = [...sel.options].find(o => o.value !== 'other' && Number(o.value) === Number(amount));
   if (hit) { sel.value = hit.value; document.getElementById(id + '_other').hidden = true; }
   else { sel.value = 'other'; const o = document.getElementById(id + '_other'); o.hidden = false; o.value = amount; }
+}
+
+// ============================================================
+// CHASING EMAILS (Trevor, 15 Dec 2026)
+// A pop-up with an editable message, sent by the send-chase function.
+// opts: { title, sub, message, sendLabel, body: msg => request body, onSent(result) }
+// ============================================================
+function openChaseModal(opts) {
+  document.getElementById('chaseModal')?.remove();
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay';
+  ov.id = 'chaseModal';
+  ov.innerHTML = `
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-title">${escapeHtml(opts.title)}</div>
+      <div class="modal-sub" style="margin-bottom:14px;">${opts.sub || ''}</div>
+      <div class="form-group"><label for="chaseMsg">Message</label>
+        <textarea class="form-control" id="chaseMsg" rows="7">${escapeHtml(opts.message || '')}</textarea></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="chaseCancel" style="flex:1;justify-content:center;">Cancel</button>
+        <button class="btn btn-primary" id="chaseSend" style="flex:2;justify-content:center;">${icon('mail', 14)}${escapeHtml(opts.sendLabel || 'Send')}</button>
+      </div>
+    </div>`;
+  const close = () => ov.remove();
+  ov.addEventListener('mousedown', ev => { if (ev.target === ov) close(); });
+  document.body.appendChild(ov);
+  ov.querySelector('#chaseCancel').onclick = close;
+  ov.querySelector('#chaseSend').onclick = async () => {
+    const msg = ov.querySelector('#chaseMsg').value.trim();
+    if (!msg) { showToast('Write a message first', 'error'); return; }
+    const btn = ov.querySelector('#chaseSend');
+    btn.disabled = true; btn.textContent = 'Sending...';
+    try {
+      const out = await sendChase(opts.body(msg));
+      close();
+      opts.onSent?.(out);
+    } catch (e) {
+      showToast('Error: ' + e.message, 'error');
+      btn.disabled = false; btn.innerHTML = `${icon('mail', 14)}${escapeHtml(opts.sendLabel || 'Send')}`;
+    }
+  };
+  ov.querySelector('#chaseMsg').focus();
+}
+
+async function sendChase(body) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/send-chase`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${getAuthToken()}` },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'Could not send');
+  return out;
+}
+
+// "Chased 15 Dec" note under a cell.
+function chasedNote(at) {
+  return at ? `<div class="chased-note" title="Chasing email sent ${escapeHtml(formatDate(at))}">${icon('mail', 11)}Chased ${escapeHtml(formatDate(at))}</div>` : '';
+}
+
+// ============================================================
+// TREVOR'S OWN SERVICES (15 Dec 2026)
+// Extra entries for the job type pick lists, from Settings > Services. A job's
+// survey_type is the service's label, so it shows as written everywhere.
+// site_visit false = office work, never on the map (like an amendment).
+// Never throws: without the table the lists just show the built-in types.
+// ============================================================
+async function loadCustomServices({ all = false } = {}) {
+  try {
+    const q = { select: 'id,label,site_visit,active', order: 'label.asc' };
+    if (!all) q.active = 'eq.true';
+    return (await dbGet('custom_services', q)) || [];
+  } catch (e) {
+    console.warn('Services not loaded:', e);
+    return [];
+  }
 }

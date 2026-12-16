@@ -61,6 +61,8 @@ export default function JobMapScreen() {
   const [group,   setGroup]   = useState<Job[] | null>(null);
   const [region,  setRegion]  = useState<MapRegion>(START_REGION);
   const [mapSize, setMapSize] = useState<MapSize | null>(null);
+  // Map or aerial view (Trevor, 15 Dec 2026). Hybrid keeps the road names.
+  const [aerial,  setAerial]  = useState(false);
   const mapRef = useRef<MapView>(null);
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -176,6 +178,7 @@ export default function JobMapScreen() {
         style={s.map}
         initialRegion={region}
         showsUserLocation
+        mapType={aerial ? 'hybrid' : 'standard'}
         onLayout={e => setMapSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         onRegionChangeComplete={r => setRegion(r)}
       >
@@ -217,6 +220,10 @@ export default function JobMapScreen() {
         )}
       </View>
 
+      <TouchableOpacity style={s.layerBtn} onPress={() => setAerial(a => !a)} accessibilityLabel={aerial ? 'Show the map' : 'Show the aerial view'}>
+        <Text style={s.layerText}>{aerial ? 'Map' : 'Aerial'}</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity style={s.refresh} onPress={loadJobs}>
         <Text style={s.refreshText}>↻</Text>
       </TouchableOpacity>
@@ -224,7 +231,7 @@ export default function JobMapScreen() {
       <Modal transparent visible={!!group} animationType="fade" onRequestClose={() => setGroup(null)}>
         <TouchableOpacity style={s.modalOverlay} onPress={() => setGroup(null)} activeOpacity={1}>
           <View style={s.previewCard} onStartShouldSetResponder={() => true}>
-            <Text style={s.groupTitle}>{group?.length} jobs at this spot</Text>
+            <Text style={s.groupTitle}>{group?.length} jobs close together</Text>
             <ScrollView style={{ maxHeight: 360 }}>
               {(group || []).map(job => (
                 <TouchableOpacity
@@ -330,6 +337,13 @@ const s = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', elevation: 4,
   },
   refreshText: { color: '#fff', fontSize: 22 },
+  layerBtn: {
+    position: 'absolute', bottom: 84, right: 24,
+    backgroundColor: '#fff', minWidth: 48, height: 36, borderRadius: 18, paddingHorizontal: 12,
+    justifyContent: 'center', alignItems: 'center', elevation: 4,
+    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 },
+  },
+  layerText: { color: '#1a3c2e', fontSize: 13, fontWeight: '700' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
   previewCard: { backgroundColor: '#fff', borderRadius: 12, padding: 20, width: '85%', maxWidth: 320, elevation: 8 },
   previewHeaderRow: { flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', gap: 8 },

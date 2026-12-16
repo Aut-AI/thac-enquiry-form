@@ -54,6 +54,7 @@ jobs:
           supabase functions deploy delete-surveyor-account --project-ref lemppaqgpntadeylzzwn --yes
           supabase functions deploy manage-surveyor-login --project-ref lemppaqgpntadeylzzwn --yes
           supabase functions deploy send-quote-link --project-ref lemppaqgpntadeylzzwn --yes
+          supabase functions deploy send-chase --project-ref lemppaqgpntadeylzzwn --yes
 
       - name: Set secrets
         env:

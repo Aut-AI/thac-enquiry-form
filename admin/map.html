@@ -241,7 +241,14 @@ window.initMap = async function() {
   mapInstance = new google.maps.Map(document.getElementById('mapCanvas'), {
     center: { lat: 52.4, lng: -1.5 }, // Centre of England
     zoom: 7,
-    mapTypeControl: false,
+    // Map / Satellite switch, top left (stats box is top right) (Trevor, 15 Dec 2026). "hybrid" keeps
+    // road names on the aerial view.
+    mapTypeControl: true,
+    mapTypeControlOptions: {
+      mapTypeIds: ['roadmap', 'hybrid'],
+      style: google.maps.MapTypeControlStyle.HORIZONTAL_BAR,
+      position: google.maps.ControlPosition.TOP_LEFT,
+    },
     streetViewControl: false,
     fullscreenControl: false,
     styles: [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }]

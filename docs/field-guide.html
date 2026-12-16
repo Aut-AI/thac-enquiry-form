@@ -139,6 +139,7 @@
     <a href="#uc15">Manage CRM users</a>
     <a href="#uc21">Send a quote link</a>
     <a href="#uc22">Not before and decay detection</a>
+    <a href="#uc23">Chasing, services, aerial view</a>
     <a href="#uc23">Surveyor logins and duplicates</a>
     <div class="grp">Surveyor app</div>
     <a href="#uc16">Register</a>
@@ -409,7 +410,7 @@
         <li>Click <b>Report &amp; Invoice Sent (Job Complete)</b>. Check the amount (the agreed fee is filled in) and save.
           <div class="expect">Expect: the invoice is recorded and the job becomes <b>Job Complete</b>: off the main list, under the Complete tab. Sending the report and invoicing are one step. No separate "report sent" stage and no "invoice now" email.</div></li>
         <li>Or click <b>Tree Data Sent, Part Invoiced</b>. Half the fee is filled in. Save.
-          <div class="expect">Expect: invoice 1 is recorded and the job shows <b>Awaiting Client · Part Invoiced</b>, off the map but still listed. Its SLA is paused. Later, Report &amp; Invoice Sent fills in the balance as invoice 2 and completes the job.</div></li>
+          <div class="expect">Expect: invoice 1 is recorded and the job shows <b>Awaiting Client · Part Invoiced</b>, off the map but still listed. Its SLA is paused and it leaves the dashboard table (Trevor, 15 Dec 2026); <b>Client is back</b> brings it back with a new date. Later, Report &amp; Invoice Sent fills in the balance as invoice 2 and completes the job.</div></li>
         <li>Or click <b>Tree Data Sent, Not Invoiced</b>.
           <div class="expect">Expect: <b>Awaiting Client · Not Invoiced</b>. Later you can part invoice it or complete it.</div></li>
         <li>When money arrives, click <b>Mark Invoice Paid</b> (or Invoice 1 / 2) in Actions.
@@ -474,6 +475,22 @@
           <div class="expect">Expect: the form opens on the quote step with the banner "Survey at <i>site address, postcode</i>. These prices are held until ...". Survey and postcode can't be changed; the tree count can (Back) unless a set price was used. Name and email are filled in. If the link has a site address, the form shows it as fixed text (like the postcode) and doesn't ask for the street or town; without one it asks as before (Trevor, 14 Dec 2026). Under the prices is the standard wording for that survey type from <b>Settings › Quote prices › Quote wording</b> (one box per survey type; Stage 2 starts with Trevor's text of 11 Dec 2026). The quote link email and the quote email show the site address and the same wording.</div></li>
         <li>Submit.
           <div class="expect">Expect: the price is worked out again by the server from the link, the link shows Submitted with the job reference, and the normal quote email goes out. Opening the link again says it has already been accepted. A cancelled link says "no longer active"; an expired one gives the date it expired.</div></li>
+      </ol>
+    </div>
+
+    <div class="uc" id="uc23">
+      <div class="uc-head"><span class="uc-title">Chasing, your services, Client is back, aerial view</span><span class="uc-where">Dashboard, Jobs › Pending, job page, Settings › Services, maps</span></div>
+      <ol class="steps">
+        <li>On the dashboard, a job with a surveyor but no survey date shows <b>TBA · Chase</b>. Click it, edit the message if needed, and send.
+          <div class="expect">Expect: the surveyor gets an email with the job's reference, survey and site, starting with Trevor's wording ("please update the app for this job with a survey date…"). The cell then shows "Chased <i>date</i>".</div></li>
+        <li>On Jobs › Pending, tick some or all rows (website quotes and quote links), then <b>Chase selected</b>.
+          <div class="expect">Expect: each customer gets the message with "Dear <i>first name</i>", their quote details and an Accept Quote button (a quote link gets its link instead). Each row then shows "Chased <i>date</i>". Quotes already accepted, declined, used or expired are skipped and named in the message at the end.</div></li>
+        <li>Tree Data Sent on a job, then open the dashboard.
+          <div class="expect">Expect: the Awaiting client job is no longer in the dashboard table, only in the Awaiting client count and Jobs › Awaiting Client. On its job page, <b>Client is back</b> with a Needed by date puts it back as Data received, in date order on the dashboard.</div></li>
+        <li>Settings › Services: add "Remote tree survey" with Site visit unticked, and save. Then New job.
+          <div class="expect">Expect: it is under "Your services" in the survey type list. With no site visit, the job is office work like an amendment: no map, database N/A, a Needed by date, fee typed in. Hidden services stay on old jobs. The website quote form is unchanged.</div></li>
+        <li>On the live map use the Map / Satellite switch (top left); on the New job pin map use Map / Aerial; in the app (1.0.15) tap <b>Aerial</b>.
+          <div class="expect">Expect: aerial photos with road names. The app's profile screen shows "Version 1.0.15 (build …)" at the bottom. Tapping a numbered bubble in the app zooms so both pins stay on screen, or lists the jobs if they are very close.</div></li>
       </ol>
     </div>
 
@@ -618,6 +635,6 @@
       </div>
     </div>
 
-    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column. Updated 2026-12-13: New · from website tag, quote wording and site address on quote links, New job client before site, app map bubbles. Updated 2026-12-16: Deadline (needed by) on Edit details, amendments' Needed by date, the site address not asked again on quote links.</footer>
+    <footer>THAC Field Guide, rewritten 2026-10-20 for Trevor's job process of 19 October 2026. Updated 2026-12-09: amendments as timed office work, quote links in Pending, the dashboard's Surveyor column. Updated 2026-12-13: New · from website tag, quote wording and site address on quote links, New job client before site, app map bubbles. Updated 2026-12-16: Deadline (needed by) on Edit details, amendments' Needed by date, the site address not asked again on quote links; chasing quotes and surveyors, Client is back, your services, aerial maps, app 1.0.15.</footer>
   </main>
 </div>

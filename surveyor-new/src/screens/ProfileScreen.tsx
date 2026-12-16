@@ -9,6 +9,7 @@ import { RootStackParamList, Surveyor } from '../types';
 import { sharedStyles as s, GREEN } from '../lib/profileStyles';
 import StatusDot, { DotColor } from '../components/StatusDot';
 import { Ionicons } from '@expo/vector-icons';
+import * as Application from 'expo-application';
 
 // Worst-case traffic light across the three compliance dates, so the menu
 // row can flag "something needs attention" without opening the page.
@@ -136,11 +137,17 @@ export default function ProfileScreen() {
       <TouchableOpacity style={rowStyles.deleteAccountBtn} onPress={deleteAccount}>
         <Text style={rowStyles.deleteAccountText}>Delete Account</Text>
       </TouchableOpacity>
+
+      {/* So Trevor can see which build a surveyor has (Nick, 16 Dec 2026). */}
+      <Text style={rowStyles.version}>
+        Version {Application.nativeApplicationVersion ?? '?'} (build {Application.nativeBuildVersion ?? '?'})
+      </Text>
     </ScrollView>
   );
 }
 
 const rowStyles = StyleSheet.create({
+  version: { textAlign: 'center', color: '#9ca3af', fontSize: 12, marginTop: 16, marginBottom: 8 },
   name: { fontSize: 22, fontWeight: '700', color: GREEN, marginBottom: 4 },
   email: { fontSize: 14, color: '#6b7280', marginBottom: 4 },
   detail: { fontSize: 14, color: '#374151', marginTop: 4 },
