@@ -14,6 +14,7 @@ interface MonthGridProps {
   monthDate: Date;
   availability: Record<string, boolean>;
   onCommitDays: (dates: string[], isAvailable: boolean) => void;
+  onDragActiveChange?: (active: boolean) => void;
   disabled: boolean;
 }
 
@@ -22,7 +23,7 @@ function mondayFirstIndex(date: Date): number {
   return (date.getDay() + 6) % 7;
 }
 
-function MonthGrid({ monthDate, availability, onCommitDays, disabled }: MonthGridProps) {
+function MonthGrid({ monthDate, availability, onCommitDays, onDragActiveChange, disabled }: MonthGridProps) {
   const monthName = monthDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
   const firstDayOffset = mondayFirstIndex(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1));
@@ -88,23 +89,59 @@ function MonthGrid({ monthDate, availability, onCommitDays, disabled }: MonthGri
     });
   }, [cellAtPoint, availability]);
 
-  const gesture = Gesture.Pan()
-    .minDistance(0)
+  // Surveyor report (16 Dec 2026): pressing one day lit up "another totally
+  // random day". The old gesture was a Pan with minDistance(0), so it began
+  // painting on touch-down; scrolling the page with a finger on the calendar
+  // (12 months fill the screen, so nearly every scroll starts on one) marked
+  // the day under the finger, and the cancel path in onFinalize committed it.
+  // Now a quick tap toggles exactly one day (it fails if the finger moves, so
+  // scrolling never marks anything), and a range drag only starts after a
+  // short press-and-hold. Nothing is saved unless the gesture ends normally.
+  const commitPreview = () => {
+    const finished = dragPreviewRef.current;
+    dragPreviewRef.current = null;
+    setDragPreview(null);
+    if (finished && finished.dates.size > 0) {
+      onCommitDays(Array.from(finished.dates), finished.value);
+    }
+  };
+  const discardPreview = () => {
+    dragPreviewRef.current = null;
+    setDragPreview(null);
+  };
+
+  const tap = Gesture.Tap()
+    .maxDistance(10)
     .enabled(!disabled)
-    .onBegin((e) => {
+    .runOnJS(true)
+    .onEnd((e, success) => {
+      if (!success) return;
+      const date = cellAtPoint(e.x, e.y);
+      if (!date) return;
+      onCommitDays([date], availability[date] !== true);
+    });
+
+  const drag = Gesture.Pan()
+    .activateAfterLongPress(250)
+    .enabled(!disabled)
+    .runOnJS(true)
+    .onStart((e) => {
+      onDragActiveChange?.(true);
       extendDrag(e.x, e.y);
     })
     .onUpdate((e) => {
       extendDrag(e.x, e.y);
     })
+    .onEnd((_e, success) => {
+      if (success) commitPreview();
+      else discardPreview();
+    })
     .onFinalize(() => {
-      const finished = dragPreviewRef.current;
-      dragPreviewRef.current = null;
-      setDragPreview(null);
-      if (finished && finished.dates.size > 0) {
-        onCommitDays(Array.from(finished.dates), finished.value);
-      }
+      if (dragPreviewRef.current) discardPreview();
+      onDragActiveChange?.(false);
     });
+
+  const gesture = Gesture.Race(drag, tap);
 
   const onGridLayout = (e: LayoutChangeEvent) => {
     cellSize.current = e.nativeEvent.layout.width / 7;
@@ -159,11 +196,13 @@ function MonthGrid({ monthDate, availability, onCommitDays, disabled }: MonthGri
 interface AvailabilityCalendarProps {
   availability: Record<string, boolean>;
   onCommitDays: (dates: string[], isAvailable: boolean) => void;
+  // Lets the screen stop its ScrollView while a range drag is in progress.
+  onDragActiveChange?: (active: boolean) => void;
   monthsToShow?: number;
   disabled?: boolean;
 }
 
-export function AvailabilityCalendar({ availability, onCommitDays, monthsToShow = 12, disabled = false }: AvailabilityCalendarProps) {
+export function AvailabilityCalendar({ availability, onCommitDays, onDragActiveChange, monthsToShow = 12, disabled = false }: AvailabilityCalendarProps) {
   const today = new Date();
   const months: React.ReactNode[] = [];
 
@@ -175,6 +214,7 @@ export function AvailabilityCalendar({ availability, onCommitDays, monthsToShow 
         monthDate={monthDate}
         availability={availability}
         onCommitDays={onCommitDays}
+        onDragActiveChange={onDragActiveChange}
         disabled={disabled}
       />
     );

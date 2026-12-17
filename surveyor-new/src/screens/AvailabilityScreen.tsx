@@ -1,5 +1,8 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, ScrollView, ActivityIndicator, Alert, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, Alert, TouchableOpacity, StyleSheet } from 'react-native';
+// Gesture-handler's ScrollView so the calendar's tap/drag gestures and page
+// scrolling negotiate properly instead of fighting over the same touch.
+import { ScrollView } from 'react-native-gesture-handler';
 import StatusDot from '../components/StatusDot';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -15,6 +18,7 @@ export default function AvailabilityScreen() {
   const [loadingAvail, setLoadingAvail] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [savingAvail, setSavingAvail] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const loadRequestId = useRef(0);
 
   const loadAvailability = useCallback(async () => {
@@ -97,20 +101,21 @@ export default function AvailabilityScreen() {
   }
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={s.content}>
+    <ScrollView style={s.container} contentContainerStyle={s.content} scrollEnabled={!dragging}>
       <View style={s.card}>
         <Text style={s.sectionTitle}>Availability Calendar</Text>
         <View style={noticeStyles.notice}>
           <Text style={noticeStyles.noticeText}>
             Days now default to <Text style={noticeStyles.noticeBold}>unavailable</Text> until you mark
             them yourself. If a day looks grey below, it means we don't have an answer from
-            you yet — tap or drag to mark it available.
+            you yet — tap it to mark it available.
           </Text>
         </View>
-        <Text style={s.hint}><StatusDot color="green" size={12} /> Available · <Ionicons name="square-outline" size={12} color="#9ca3af" /> Unavailable (or not yet updated) · Drag across days to set a range at once</Text>
+        <Text style={s.hint}><StatusDot color="green" size={12} /> Available · <Ionicons name="square-outline" size={12} color="#9ca3af" /> Unavailable (or not yet updated) · Tap a day to switch it · Press and hold, then drag, to set a range</Text>
         <AvailabilityCalendar
           availability={availability}
           onCommitDays={commitAvailabilityDays}
+          onDragActiveChange={setDragging}
           disabled={savingAvail}
         />
       </View>
