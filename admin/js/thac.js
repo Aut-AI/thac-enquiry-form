@@ -188,12 +188,13 @@ const SURVEY_TYPE_LABELS = {
 // Jobs from outside that nobody in the office has opened yet (Trevor,
 // 11 Dec 2026): website, quote-link and report-request jobs start with
 // office_seen_at null; the CRM's own New job sets it. Opening the job page
-// clears it. Undefined (column not selected) never flags.
+// clears it. An accepted quote sets it back to null (respond-to-quote).
+// Undefined (column not selected) never flags.
 function isUnseenJob(j) {
   return !!j && j.office_seen_at === null;
 }
 function newJobTag(j) {
-  return isUnseenJob(j) ? '<div><span class="new-job-tag" title="Came in from the website, a quote link or a report request, and hasn\'t been opened yet">New · from website</span></div>' : '';
+  return isUnseenJob(j) ? '<div><span class="new-job-tag" title="Came in from the website, a quote link or a report request (or its quote was just accepted), and hasn\'t been opened since">New · from website</span></div>' : '';
 }
 
 function getSurveyLabel(type) {

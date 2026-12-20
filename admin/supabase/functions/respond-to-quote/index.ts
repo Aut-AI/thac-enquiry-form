@@ -83,6 +83,10 @@ async function putJobOnMap(jobId: string, enquiry: Record<string, any>) {
   const update: Record<string, unknown> = {};
   if (job.dispatch_state === "pending_approval" && job.job_type === "new") {
     update.dispatch_state = "red";
+    // Flag it as new on the dashboard again (Trevor, 16 Dec 2026): opening
+    // the job while it was Pending cleared the flag, so an accepted quote
+    // landed on the map without standing out.
+    update.office_seen_at = null;
   }
   if (!job.paying_client_id) {
     const payingId = await clientIdForEmail(
