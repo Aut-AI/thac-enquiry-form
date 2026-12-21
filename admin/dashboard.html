@@ -20,6 +20,7 @@ let sort = { key: 'sla', dir: 'asc' };
 let dashJobs = [];
 let introducerById = {};
 let surveyorNameById = {};
+let dashPayCtx = null;   // surveyor pay column (loadPayContext)
 
 function statsCollapsed() {
   try { return localStorage.getItem('thac_dash_stats') === 'collapsed'; } catch (e) { return false; }
@@ -268,7 +269,7 @@ function slaCountdown(dateStr) {
 async function loadUrgencyDashboard() {
   try {
     const jobs = await dbGet('jobs', {
-      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city),survey_date,survey_date_confirmed,agreed_amount,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before,office_seen_at,surveyor_chased_at',
+      'select': 'id,reference,survey_type,job_type,urgency_state,dispatch_state,site_postcode,site_street,site_city,enquiries(site_street,site_city,tree_count_band),survey_date,survey_date_confirmed,agreed_amount,surveyor_pay_amount,tree_count_band,urgency_surcharge,deadline_tier,sla_deadline,surveyor_id,allocated_surveyor_id,allocation_rejected_at,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,introducer_client_id,end_client_name,billing_contact_name,plans_outstanding,not_before,office_seen_at,surveyor_chased_at',
       'is_archived': 'not.eq.true',
       'order': 'created_at.desc',
       'limit': 500
@@ -284,10 +285,12 @@ async function loadUrgencyDashboard() {
       return;
     }
 
-    const [introducers, surveyors] = await Promise.all([
+    const [introducers, surveyors, payCtx] = await Promise.all([
       loadIntroducers(),
       dbGet('surveyors', { 'select': 'id,full_name' }).catch(() => []),
+      loadPayContext().catch(() => null),
     ]);
+    dashPayCtx = payCtx;
     introducerById = {};
     introducers.forEach(i => { introducerById[i.id] = i; });
     surveyorNameById = {};
@@ -379,6 +382,7 @@ function renderUrgencyTable() {
       surveyDate: j => j.survey_date,
       sla:      j => j.sla_deadline,
       value:    j => j.agreed_amount == null ? null : Number(j.agreed_amount),
+      pay:      j => surveyorPayInfo(j, dashPayCtx).value,
       dispatch: j => DISPATCH_ORDER[j.dispatch_state] ?? 99,
       urgency:  j => URGENCY_ORDER[j.urgency_state] ?? 99,
       database: j => ({ '': 0, na: 1, jpeg: 2, created: 3, jpeg_dxf: 4 })[databaseValue(j)],
@@ -402,6 +406,7 @@ function renderUrgencyTable() {
             : '<span class="muted">TBA</span>')}</td>
         <td>${j.sla_deadline ? `<div>${formatDate(j.sla_deadline)}</div>` : ''}<div style="font-size:12px;">${slaCountdown(j.sla_deadline)}</div>${j.not_before ? `<div style="font-size:11.5px;color:#b91c1c;font-weight:600;">Not before ${formatDate(j.not_before)}</div>` : ''}</td>
         <td>${j.agreed_amount ? '£' + Number(j.agreed_amount).toLocaleString() : '—'}</td>
+        <td>${surveyorPayInfo(j, dashPayCtx).html}</td>
         <td>${dispatchBadge(j.dispatch_state, j)}</td>
         <td>${urgencyColorBadge(j.urgency_state)}</td>
         <td onclick="event.stopPropagation()">${databaseSelect(j, 'setDatabase')}</td>
@@ -431,6 +436,7 @@ function renderUrgencyTable() {
             ${sortTh('Survey Date', 'surveyDate', sort)}
             ${sortTh('SLA Deadline', 'sla', sort)}
             ${sortTh('Value', 'value', sort)}
+            ${sortTh('Surveyor Pay', 'pay', sort)}
             ${sortTh('Stage', 'dispatch', sort)}
             ${sortTh('Urgency', 'urgency', sort)}
             ${sortTh('Database', 'database', sort)}

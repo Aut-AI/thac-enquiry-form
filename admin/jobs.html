@@ -22,6 +22,7 @@ let activeUrgency = 'all';
 let searchQuery = '';
 let activeIntroducer = 'all';
 let introducerById = {};
+let jobsPayCtx = null;   // surveyor pay column (loadPayContext)
 let introducerList = [];
 let filterOpen = false;
 let activeReports = 'all';   // all | db_todo | report_todo (office to-dos)
@@ -75,16 +76,18 @@ async function init() {
 async function loadJobs() {
   try {
     const jobsData = await dbGet('jobs', {
-      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,office_seen_at,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before,quote_chased_at',
+      'select': 'id,reference,job_type,survey_type,urgency_state,dispatch_state,site_postcode,survey_date,agreed_amount,surveyor_pay_amount,tree_count_band,urgency_surcharge,deadline_tier,office_seen_at,billing_mode,is_archived,created_at,billing_contact_name,billing_contact_email,billing_address,report_addressee_name,report_addressee_address,report_title,site_access_notes,site_boundary_polygon,enquiry_id,surveyor_id,introducer_client_id,extended_info_received,axi_prepared,axi_prepared_at,database_plan,report_drafted,report_finalised,invoice1_date,end_client_name,site_street,site_city,enquiries(site_street,site_city,tree_count_band),plans_outstanding,allocated_surveyor_id,allocated_at,allocation_timeout_hours,allocation_rejected_at,sla_deadline,not_before,quote_chased_at',
       'order': 'created_at.desc',
       'limit': 1000
     });
 
-    const [surveyors, introducers, links] = await Promise.all([
+    const [surveyors, introducers, links, payCtx] = await Promise.all([
       dbGet('surveyors', { 'select': 'id,full_name,status', 'order': 'full_name.asc' }),
       loadIntroducers(),
       loadPendingLinks(),
+      loadPayContext().catch(() => null),
     ]);
+    jobsPayCtx = payCtx;
     pendingLinks = links;
     introducerById = {};
     introducers.forEach(i => { introducerById[i.id] = i; });
@@ -230,6 +233,7 @@ function renderTable() {
     database:    j => ({ '': 0, na: 1, jpeg: 2, created: 3, jpeg_dxf: 4 })[databaseValue(j)],
     drafted:     j => j.report_drafted ? 1 : 0,
     value:       j => j.agreed_amount == null ? null : Number(j.agreed_amount),
+    pay:         j => j._link ? null : surveyorPayInfo(j, jobsPayCtx).value,
   });
 
   const picking = activeFilter === 'pending_approval';
@@ -256,6 +260,7 @@ function renderTable() {
       <td onclick="event.stopPropagation()">${databaseSelect(j, 'setDatabase')}</td>
       <td class="tick-cell" onclick="event.stopPropagation()">${progressTick(j, 'report_drafted')}</td>
       <td>${j.agreed_amount ? '£' + Number(j.agreed_amount).toLocaleString() : '<span class="muted">—</span>'}</td>
+      <td>${surveyorPayInfo(j, jobsPayCtx).html}</td>
     </tr>`;
   }).join('');
 
@@ -280,6 +285,7 @@ function renderTable() {
           ${sortTh('Database', 'database', sort)}
           ${sortTh('Report Drafted', 'drafted', sort)}
           ${sortTh('Value', 'value', sort)}
+          ${sortTh('Surveyor Pay', 'pay', sort)}
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -311,6 +317,7 @@ function linkRow(j, pick = '') {
       <td><span class="muted">—</span></td>
       <td></td>
       <td>${j.agreed_amount != null ? '£' + Number(j.agreed_amount).toLocaleString() : '<span class="muted">Custom</span>'}</td>
+      <td><span class="muted">—</span></td>
     </tr>`;
 }
 

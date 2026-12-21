@@ -512,6 +512,9 @@ async function saveSurveyor() {
   const name = document.getElementById('eName').value.trim();
   if (!name) { showToast('Full name is required', 'error'); return; }
 
+  const newRate = parseFloat(document.getElementById('eRate').value) || null;
+  if (newRate !== (surveyor.hourly_rate == null ? null : Number(surveyor.hourly_rate)) && !rateLooksRight(newRate)) return;
+
   const btn = document.getElementById('saveBtn');
   btn.disabled = true;
   btn.textContent = 'Saving…';
@@ -777,6 +780,14 @@ async function toggleFirstPick() {
   }
 }
 
+// A rate this high is almost always a typo (Trevor, 18 Dec 2026: £350
+// instead of £35 showed a surveyor £700 jobs). Ask before saving it.
+const RATE_CHECK_ABOVE = 150;
+function rateLooksRight(rate) {
+  if (!(rate > RATE_CHECK_ABOVE)) return true;
+  return confirm(`£${rate} an hour is unusually high (most surveyors are £30–£65). A 1–20 tree survey would pay them about £${Math.round(rate * 2)}.\n\nSave £${rate}/h anyway?`);
+}
+
 async function approveSurveyor() {
   const rate = prompt('Enter surveyor\'s hourly rate (£):', surveyor.hourly_rate ?? '');
   if (rate === null) return;
@@ -786,6 +797,7 @@ async function approveSurveyor() {
     showToast('Please enter a valid hourly rate', 'error');
     return;
   }
+  if (!rateLooksRight(hourlyRate)) return;
 
   try {
     await dbUpdate('surveyors', `id=eq.${surveyorId}`, {

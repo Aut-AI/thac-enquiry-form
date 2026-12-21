@@ -911,6 +911,80 @@ function surveyorCell(j, nameById) {
   return '<span class="badge badge-low">Unclaimed</span>';
 }
 
+// ---- Surveyor pay at a glance (Trevor, 18 Dec 2026) ----
+// "Might be useful for surveyors pay to show on dashboard / jobs so quick to
+// check" (after a £350/h typo showed a surveyor £700 jobs). Same maths as the
+// claim_job function and the app (surveyor-new/src/lib/pay.ts): a figure
+// stored on the job wins; otherwise (1 + on-site hours x tree band) x the
+// surveyor's hourly rate, plus their share of the urgency fee. An unclaimed
+// job shows the range across active surveyors' rates, so a wrong rate stands
+// out before anyone claims at it.
+const PAY_BAND_INDEX = { '1-20': 1, '21-40': 2, '41-60': 3, '61-80': 4, '81-100': 5 };
+
+async function loadPayContext() {
+  const [types, people, ps, tiers] = await Promise.all([
+    dbGet('survey_types', { select: 'survey_type,hours_per_band,hours_on_site' }).catch(() => []),
+    dbGet('surveyors', { select: 'id,full_name,hourly_rate,is_active' }).catch(() => []),
+    dbGet('pricing_settings', { select: 'surveyor_urgency_share_pct', limit: 1 }).catch(() => []),
+    dbGet('deadline_surcharges', { select: 'tier,surcharge' }).catch(() => []),
+  ]);
+  const share = ps?.[0]?.surveyor_urgency_share_pct;
+  return {
+    types: Object.fromEntries((types || []).map(t => [t.survey_type, {
+      perBand: t.hours_per_band == null ? null : Number(t.hours_per_band),
+      onSite: t.hours_on_site == null ? null : Number(t.hours_on_site),
+    }])),
+    rateById: Object.fromEntries((people || []).map(s => [s.id, s.hourly_rate == null ? null : Number(s.hourly_rate)])),
+    activeRates: (people || []).filter(s => s.is_active && Number(s.hourly_rate) > 0).map(s => Number(s.hourly_rate)),
+    sharePct: share == null ? 25 : Number(share),
+    surchargeByTier: Object.fromEntries((tiers || []).map(t => [t.tier, Number(t.surcharge) || 0])),
+  };
+}
+
+// Pay for one job at one hourly rate, or null if this job isn't priced by hours.
+function payAtRate(j, rate, ctx) {
+  const t = ctx.types[j.survey_type];
+  if (!t || !(rate > 0)) return null;
+  const idx = PAY_BAND_INDEX[j.tree_count_band || j.enquiries?.tree_count_band];
+  const hours = (t.perBand != null && idx) ? t.perBand * idx : (t.onSite ?? 1);
+  const fee = j.urgency_surcharge != null
+    ? Number(j.urgency_surcharge)
+    : (j.deadline_tier ? ctx.surchargeByTier[j.deadline_tier] || 0 : 0);
+  return Math.round(((1 + hours) * rate + fee * ctx.sharePct / 100) * 100) / 100;
+}
+
+// { value: number|null (for sorting), html } for a Surveyor pay cell.
+function surveyorPayInfo(j, ctx) {
+  const gbp = n => '£' + Math.round(n).toLocaleString();
+  const value = Number(j.agreed_amount) || 0;
+  const tooHigh = n => value > 0 && n >= value;
+  const warn = (n, text) => tooHigh(n)
+    ? `<span style="color:#b91c1c;font-weight:700;" title="Pay is as much as the job's value: check the surveyor's hourly rate or the pay on the job">${text}</span>`
+    : text;
+  const est = '<span class="muted" style="font-size:11px;"> est.</span>';
+
+  if (j.surveyor_pay_amount) {
+    const n = Number(j.surveyor_pay_amount);
+    return { value: n, html: warn(n, gbp(n)) };
+  }
+  if (!ctx || isAmendmentJob(j)) return { value: null, html: '<span class="muted">—</span>' };
+
+  const who = j.surveyor_id || (j.allocated_surveyor_id && !j.allocation_rejected_at ? j.allocated_surveyor_id : null);
+  if (who) {
+    const rate = ctx.rateById[who];
+    if (!(rate > 0)) return { value: null, html: '<span style="color:#c2620c;font-weight:600;" title="This surveyor has no hourly rate: set it on their Surveyors page">No rate</span>' };
+    const n = payAtRate(j, rate, ctx);
+    if (n == null) return { value: null, html: '<span class="muted">—</span>' };
+    return { value: n, html: `<span title="Worked out at their £${rate}/h; saved on the job when they claim it">${warn(n, gbp(n))}${est}</span>` };
+  }
+
+  const all = ctx.activeRates.map(r => payAtRate(j, r, ctx)).filter(n => n != null);
+  if (!all.length) return { value: null, html: '<span class="muted">—</span>' };
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const text = lo === hi ? gbp(lo) : `${gbp(lo)}–${gbp(hi)}`;
+  return { value: hi, html: `<span title="Unclaimed: what the active surveyors would be paid at their own hourly rates">${warn(hi, text)}${est}</span>` };
+}
+
 // ---- Amendments ----
 // Office work on a report already written: no survey, no surveyor, never on
 // the map. Trevor (8 Dec 2026): "just a record of work done (timed in minutes
