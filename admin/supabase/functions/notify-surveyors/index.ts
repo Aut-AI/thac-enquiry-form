@@ -44,13 +44,67 @@ async function push(token: string | null | undefined, title: string, body: strin
   } catch (e) { console.error('push error', e); }
 }
 
-function jobBlock(j: any): string {
+// Pay shown in the emails (Trevor, 21 Dec 2026: "can it also say the £value
+// to them and show the tree number banding?"). Same maths as claim_job, the
+// app (surveyor-new/src/lib/pay.ts) and the CRM (admin/js/thac.js):
+// (1 + on-site hours x tree band) x the surveyor's own hourly rate, plus their
+// share of the urgency fee. A pay figure set on the job by the office wins.
+const BAND_INDEX: Record<string, number> = { '1-20': 1, '21-40': 2, '41-60': 3, '61-80': 4, '81-100': 5 };
+
+interface PayCtx {
+  types: Record<string, { perBand: number | null; onSite: number | null }>;
+  sharePct: number;
+  surchargeByTier: Record<string, number>;
+}
+
+async function loadPayCtx(): Promise<PayCtx> {
+  const [types, ps, tiers] = await Promise.all([
+    get('survey_types?select=survey_type,hours_per_band,hours_on_site').catch(() => []),
+    get('pricing_settings?select=surveyor_urgency_share_pct&limit=1').catch(() => []),
+    get('deadline_surcharges?select=tier,surcharge').catch(() => []),
+  ]);
+  const share = ps?.[0]?.surveyor_urgency_share_pct;
+  return {
+    types: Object.fromEntries((types || []).map((t: any) => [t.survey_type, {
+      perBand: t.hours_per_band == null ? null : Number(t.hours_per_band),
+      onSite: t.hours_on_site == null ? null : Number(t.hours_on_site),
+    }])),
+    sharePct: share == null ? 25 : Number(share),
+    surchargeByTier: Object.fromEntries((tiers || []).map((t: any) => [t.tier, Number(t.surcharge) || 0])),
+  };
+}
+
+function bandOf(j: any): string | null {
+  return j.tree_count_band || j.enquiries?.tree_count_band || null;
+}
+
+function payFor(j: any, rate: unknown, ctx: PayCtx): number | null {
+  if (j.surveyor_pay_amount) return Number(j.surveyor_pay_amount);
+  const r = Number(rate);
+  const t = ctx.types[j.survey_type];
+  if (!t || !(r > 0)) return null;
+  const idx = BAND_INDEX[bandOf(j) || ''];
+  const hours = (t.perBand != null && idx) ? t.perBand * idx : (t.onSite ?? 1);
+  const fee = j.urgency_surcharge != null
+    ? Number(j.urgency_surcharge)
+    : (j.deadline_tier ? ctx.surchargeByTier[j.deadline_tier] || 0 : 0);
+  return Math.round(((1 + hours) * r + fee * ctx.sharePct / 100) * 100) / 100;
+}
+
+function gbp(n: number): string {
+  return '£' + n.toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
+function jobBlock(j: any, pay: number | null): string {
   const deadline = j.sla_deadline
     ? new Date(j.sla_deadline).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
     : 'Not set';
+  const band = bandOf(j);
   return detailBlock([
     detailRow('Survey Type', SURVEY_LABELS[j.survey_type] || j.survey_type || '—'),
     detailRow('Site Postcode', j.site_postcode || '—'),
+    detailRow('Trees', band ? `${band} trees` : 'Not given'),
+    detailRow('Your Pay', pay != null ? gbp(pay) : 'See the app'),
     detailRow('Report Due', deadline),
   ].join(''));
 }
@@ -64,10 +118,12 @@ serve(async () => {
     const settings = (await get('pricing_settings?select=first_pick_hours,not_before_reveal_days&limit=1'))[0];
     const revealDays = Number(settings?.not_before_reveal_days ?? 14);
     const windowHours = Number(settings?.first_pick_hours ?? 0);
+    const payCtx = await loadPayCtx();
     const surveyors: any[] = await get(
-      'surveyors?select=id,full_name,email,first_pick,does_decay_detection,expo_push_token,home_lat,home_lng,radius_miles&is_active=eq.true&is_paused=eq.false&email=not.is.null');
+      'surveyors?select=id,full_name,email,hourly_rate,first_pick,does_decay_detection,expo_push_token,home_lat,home_lng,radius_miles&is_active=eq.true&is_paused=eq.false&email=not.is.null');
     const jobs: any[] = await get(
-      'jobs?select=id,reference,survey_type,site_postcode,site_lat,site_lng,sla_deadline,deadline_tier,red_at,first_pick_alerted_at,surveyors_alerted_at,not_before' +
+      'jobs?select=id,reference,survey_type,site_postcode,site_lat,site_lng,sla_deadline,deadline_tier,red_at,first_pick_alerted_at,surveyors_alerted_at,not_before,' +
+      'tree_count_band,urgency_surcharge,surveyor_pay_amount,enquiries(tree_count_band)' +
       '&dispatch_state=eq.red&surveyor_id=is.null&allocated_surveyor_id=is.null&is_archived=not.eq.true' +
       '&surveyors_alerted_at=is.null&site_lat=not.is.null&site_lng=not.is.null');
 
@@ -97,8 +153,8 @@ serve(async () => {
         const html = emailWrapper(`
           <h2>New job available near you</h2>
           <p>Hi ${(s.full_name || '').split(' ')[0] || 'there'}, a new job is available in your area${early ? ', and you have first pick of it for the next ' + windowHours + (windowHours === 1 ? ' hour' : ' hours') + '.' : '.'}</p>
-          ${jobBlock(j)}
-          <p>Open the Heaps Arboriculture app and look under Available Jobs to see the details and the pay. It is first come, first served.</p>
+          ${jobBlock(j, payFor(j, s.hourly_rate, payCtx))}
+          <p>Open the Heaps Arboriculture app and look under Available Jobs to see the full details. It is first come, first served.</p>
         `);
         try { await sendEmail(s.email, `New job available — ${SURVEY_LABELS[j.survey_type] || j.survey_type || 'Survey'}, ${j.site_postcode || ''}`.trim(), html); availableSent++; } catch (e) { console.error('email failed', s.email, e); }
         await push(s.expo_push_token,
@@ -111,7 +167,8 @@ serve(async () => {
 
     // ---- 2. Allocated to a surveyor ----
     const allocated: any[] = await get(
-      'jobs?select=id,reference,survey_type,site_postcode,sla_deadline,allocated_surveyor_id,allocated_at,allocation_alerted_at,allocation_timeout_hours' +
+      'jobs?select=id,reference,survey_type,site_postcode,sla_deadline,allocated_surveyor_id,allocated_at,allocation_alerted_at,allocation_timeout_hours,' +
+      'deadline_tier,tree_count_band,urgency_surcharge,surveyor_pay_amount,enquiries(tree_count_band)' +
       '&allocated_surveyor_id=not.is.null&surveyor_id=is.null&allocation_rejected_at=is.null&is_archived=not.eq.true');
     for (const j of allocated) {
       if (j.allocation_alerted_at && j.allocated_at && new Date(j.allocation_alerted_at) >= new Date(j.allocated_at + 'Z')) continue;
@@ -122,7 +179,7 @@ serve(async () => {
       const html = emailWrapper(`
         <h2>A job has been allocated to you</h2>
         <p>Hi ${(s.full_name || '').split(' ')[0] || 'there'}, Trevor has allocated you this job.</p>
-        ${jobBlock(j)}
+        ${jobBlock(j, payFor(j, s.hourly_rate, payCtx))}
         <p>Please open the Heaps Arboriculture app and accept it within ${hrs} hours, or hand it back if you can't take it.</p>
       `);
       try { await sendEmail(s.email, `Job allocated to you — ${j.site_postcode || SURVEY_LABELS[j.survey_type] || ''}`.trim(), html); allocatedSent++; } catch (e) { console.error('email failed', s.email, e); continue; }
